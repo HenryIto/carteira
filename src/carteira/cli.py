@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
 import time
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 
-from . import allocation, collectors, db, importer, inbox, messages, report, validation
+from . import allocation, collectors, db, inbox, messages, report, validation
+from .services import candidates, contribution, data_status, importing, portfolio
+from .services import targets as targets_service
+from .ui import context as ui_context
 from .analysis import runner as analysis_runner
 from .analysis.config import ConfigError, load_analyst
 from .analysis.registry import ANALYST_ORDER, SPECS
@@ -20,9 +25,7 @@ from .extractors import runner
 
 
 def _pct(part: int, total: int) -> Decimal:
-    if total == 0:
-        return Decimal("0.00")
-    return (Decimal(part) * 100 / Decimal(total)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return portfolio.share_pct(part, total)
 
 
 def _table(headers: list[str], rows: list[list[str]], indent: str = "  ") -> list[str]:
@@ -36,13 +39,9 @@ def _table(headers: list[str], rows: list[list[str]], indent: str = "  ") -> lis
 
 def cmd_import(args: argparse.Namespace, conn) -> int:
     path = Path(args.file)
-    if not path.is_file():
-        print(messages.ERR_PREFIX.format(message=messages.IMPORT_FILE_NOT_FOUND.format(path=path)))
-        return 1
-    try:
-        result = importer.import_csv(conn, path)
-    except importer.RowError as exc:
-        print(messages.ERR_PREFIX.format(message=exc))
+    result = importing.import_portfolio(conn, path)
+    if result.fatal:
+        print(messages.ERR_PREFIX.format(message=result.fatal))
         return 1
     print(messages.IMPORT_DONE.format(count=result.imported, path=path))
     if result.errors:
@@ -54,69 +53,57 @@ def cmd_import(args: argparse.Namespace, conn) -> int:
 
 
 def cmd_show(args: argparse.Namespace, conn) -> int:
-    positions = db.latest_positions(conn)
-    if not positions:
+    data = portfolio.holdings(conn)
+    if not data.positions:
         print(messages.SHOW_EMPTY)
         return 0
-    targets = db.get_targets(conn)
-    values = [db.position_value_cents(p) for p in positions]
-    total = sum(values)
 
     print(messages.SHOW_TITLE)
-    for asset_class in db.ASSET_CLASSES:
-        items = [(p, v) for p, v in zip(positions, values) if p["asset_class"] == asset_class]
-        class_total = sum(v for _, v in items)
-        target = targets.get(asset_class)
+    for c in data.classes:
         print()
         print(messages.SHOW_CLASS_LINE.format(
-            label=messages.CLASS_LABELS[asset_class],
-            value=messages.format_brl(class_total),
-            current=messages.format_decimal(_pct(class_total, total)),
-            target=messages.SHOW_TARGET_NOT_SET if target is None
-            else messages.format_decimal(Decimal(target) / 100),
+            label=messages.CLASS_LABELS[c.asset_class],
+            value=messages.format_brl(c.value_cents),
+            current=messages.format_decimal(c.current_pct),
+            target=messages.SHOW_TARGET_NOT_SET if c.target_bp is None
+            else messages.format_decimal(Decimal(c.target_bp) / 100),
         ))
-        if not items:
+        if not c.positions:
             print(messages.SHOW_NO_POSITIONS)
-        elif asset_class == "fixed_income":
+        elif c.asset_class == "fixed_income":
             print("\n".join(_table(
                 [messages.HDR_NAME, messages.HDR_ISSUER, messages.HDR_RATE,
                  messages.HDR_MATURITY, messages.HDR_INVESTED],
-                [[p["name"], p["issuer"],
-                  f"{messages.format_decimal(p['rate'])}% {p['index_type']}",
-                  p["maturity_date"], messages.format_brl(v)] for p, v in items])))
+                [[p.name, p.issuer,
+                  f"{messages.format_decimal(p.rate)}% {p.index_type}",
+                  p.maturity_date, messages.format_brl(p.value_cents)] for p in c.positions])))
         else:
             print("\n".join(_table(
                 [messages.HDR_TICKER, messages.HDR_NAME, messages.HDR_QUANTITY,
                  messages.HDR_AVG_PRICE, messages.HDR_VALUE],
-                [[p["ticker"], p["name"], messages.format_quantity(p["quantity"]),
-                  messages.format_brl(p["avg_price"]), messages.format_brl(v)]
-                 for p, v in items])))
+                [[p.ticker, p.name, messages.format_quantity(p.quantity),
+                  messages.format_brl(p.avg_price_cents), messages.format_brl(p.value_cents)]
+                 for p in c.positions])))
 
     print()
-    print(messages.SHOW_TOTAL.format(total=messages.format_brl(total)))
-    target_sum = sum(targets.values())
-    if target_sum != 10000:
+    print(messages.SHOW_TOTAL.format(total=messages.format_brl(data.total_cents)))
+    if data.target_sum_bp != 10000:
         print(messages.SHOW_TARGETS_SUM_WARNING.format(
-            total=messages.format_decimal(Decimal(target_sum) / 100)))
+            total=messages.format_decimal(Decimal(data.target_sum_bp) / 100)))
     return 0
+
+
+def _print_outcome(outcome) -> int:
+    print(outcome.message if outcome.ok else messages.ERR_PREFIX.format(message=outcome.message))
+    return 0 if outcome.ok else 1
 
 
 def cmd_set_target(args: argparse.Namespace, conn) -> int:
-    asset_class = args.asset_class.lower()
-    if asset_class not in db.ASSET_CLASSES:
+    if args.asset_class.lower() not in db.ASSET_CLASSES:
         print(messages.ERR_PREFIX.format(message=messages.ERR_UNKNOWN_CLASS_CLI.format(
             value=args.asset_class, allowed=", ".join(db.ASSET_CLASSES))))
         return 1
-    try:
-        pct = db.parse_pct(args.pct)
-        db.set_target(conn, asset_class, pct)
-    except db.TargetError as exc:
-        print(messages.ERR_PREFIX.format(message=exc))
-        return 1
-    print(messages.TARGET_SET.format(
-        label=messages.CLASS_LABELS[asset_class],
-        pct=messages.format_decimal(Decimal(pct) / 100)))
-    return 0
+    return _print_outcome(targets_service.set_target(conn, args.asset_class, args.pct))
 
 
 def cmd_update(args: argparse.Namespace, conn) -> int:
@@ -165,26 +152,14 @@ def cmd_set_id(args: argparse.Namespace, conn) -> int:
 
 def status_rows(conn, today: date, price_days: int, cvm_days: int) -> list[list[str]]:
     """One row per asset: ticker, last price, last CVM report, flags."""
-    def cell(day: str | None, limit: int, applicable: bool) -> tuple[str, bool]:
+    def cell(day: str | None, applicable: bool) -> str:
         if not applicable:
-            return messages.STATUS_NOT_APPLICABLE, False
-        if day is None:
-            return messages.STATUS_NO_DATA, True
-        return day, (today - date.fromisoformat(day)).days > limit
+            return messages.STATUS_NOT_APPLICABLE
+        return day if day is not None else messages.STATUS_NO_DATA
 
-    out = []
-    for a in conn.execute(
-        "SELECT a.id, COALESCE(a.ticker, a.name) AS label, a.asset_class, "
-        "(SELECT MAX(date) FROM prices WHERE asset_id = a.id) AS last_price, "
-        "NULLIF(MAX(COALESCE((SELECT MAX(reference_date) FROM fii_monthly WHERE asset_id = a.id), ''), "
-        "    COALESCE((SELECT MAX(reference_date) FROM company_statements WHERE asset_id = a.id), '')), '') "
-        "AS last_cvm "
-        "FROM assets a ORDER BY a.asset_class, label"):
-        price, price_stale = cell(a["last_price"], price_days, a["asset_class"] != "fixed_income")
-        cvm, cvm_stale = cell(a["last_cvm"], cvm_days, a["asset_class"] in ("stock", "fii"))
-        out.append([a["label"], price, cvm,
-                    messages.STATUS_STALE if price_stale or cvm_stale else ""])
-    return out
+    return [[r.label, cell(r.last_price, r.price_applicable), cell(r.last_cvm, r.cvm_applicable),
+             messages.STATUS_STALE if r.stale else ""]
+            for r in data_status.status(conn, today, price_days, cvm_days).rows]
 
 
 def cmd_status(args: argparse.Namespace, conn, today: date | None = None) -> int:
@@ -472,35 +447,9 @@ def cmd_explain(args: argparse.Namespace, conn) -> int:
 
 
 def cmd_candidate(args: argparse.Namespace, conn) -> int:
-    asset = analysis_runner.find_asset(conn, args.ticker)
     if args.action == "remove":
-        if asset is None:
-            print(messages.ERR_PREFIX.format(message=messages.CANDIDATE_REMOVE_UNKNOWN.format(key=args.ticker)))
-            return 1
-        db.set_candidate(conn, asset["id"], False)
-        has_position = any(p["asset_id"] == asset["id"] for p in db.latest_positions(conn))
-        print(messages.CANDIDATE_REMOVED.format(label=asset["ticker"] or asset["name"])
-              + (messages.CANDIDATE_HAS_POSITION if has_position else ""))
-        return 0
-    if asset is not None:
-        db.set_candidate(conn, asset["id"], True)
-        print(messages.CANDIDATE_ADDED.format(label=asset["ticker"] or asset["name"]))
-        return 0
-    if not args.asset_class:
-        print(messages.ERR_PREFIX.format(message=messages.CANDIDATE_UNKNOWN.format(key=args.ticker)))
-        return 1
-    if args.asset_class not in db.ASSET_CLASSES:
-        print(messages.ERR_PREFIX.format(message=messages.ERR_UNKNOWN_CLASS_CLI.format(
-            value=args.asset_class, allowed=", ".join(db.ASSET_CLASSES))))
-        return 1
-    fixed = args.asset_class == "fixed_income"
-    ticker = None if fixed else args.ticker.upper()
-    name = args.name or args.ticker
-    asset_id = db.upsert_asset(conn, ticker, name, args.asset_class, args.sector)
-    db.set_candidate(conn, asset_id, True)
-    print(messages.CANDIDATE_CREATED.format(label=ticker or name,
-                                            class_name=messages.CLASS_LABELS[args.asset_class]))
-    return 0
+        return _print_outcome(candidates.remove_candidate(conn, args.ticker))
+    return _print_outcome(candidates.add_candidate(conn, args.ticker, args.asset_class, args.name, args.sector))
 
 
 def _fmt_reason(line: "allocation.Line") -> str:
@@ -598,17 +547,15 @@ def _print_plan(plan: "allocation.Plan", cfg: "allocation.AllocConfig", explain:
 
 def cmd_aporte(args: argparse.Namespace, conn) -> int:
     try:
-        cents = allocation.parse_brl(args.value)
-        cfg = allocation.load_config()
-        plan = allocation.run(conn, cents, cfg)
-    except allocation.AllocationError as exc:
+        computed = contribution.compute(conn, args.value)
+    except contribution.AllocationError as exc:
         print(messages.ERR_PREFIX.format(message=exc), file=sys.stderr)
         return 1
-    if not plan.decisions:
+    if computed.empty:
         print(messages.APORTE_NO_ASSETS)
         return 0
-    _print_plan(plan, cfg, args.explain)
-    rec_id = allocation.save(conn, plan, cfg.config_hash, snapshot=report.build_snapshot(conn, plan, cfg))
+    _print_plan(computed.plan, computed.cfg, args.explain)
+    rec_id = contribution.save(conn, computed)
     print(messages.APORTE_SAVED.format(id=rec_id))
     if args.report:
         return _write_report(conn, rec_id)
@@ -617,8 +564,8 @@ def cmd_aporte(args: argparse.Namespace, conn) -> int:
 
 def _write_report(conn, rec_id: int) -> int:
     try:
-        md, page = report.write_report(conn, rec_id)
-    except report.ReportError as exc:
+        md, page = contribution.write_report(conn, rec_id)
+    except contribution.ReportError as exc:
         print(messages.ERR_PREFIX.format(message=exc), file=sys.stderr)
         return 1
     print(messages.REPORT_FILES.format(md=md, html=page))
@@ -686,6 +633,32 @@ def _backtest_list(conn) -> int:
                       r["report_path"] or messages.BT_NA])
     print("\n".join(_table(messages.BT_LIST_HEADERS, table)))
     return 0
+
+
+UI_DEFAULT_PORT = 8501
+UI_HOST = "127.0.0.1"
+
+
+def ui_command(port: int, open_browser: bool) -> list[str]:
+    """Streamlit command line for the local UI (bound to 127.0.0.1, no telemetry)."""
+    app = Path(__file__).resolve().parent / "ui" / "app.py"
+    return [sys.executable, "-m", "streamlit", "run", str(app),
+            "--server.address", UI_HOST, "--server.port", str(port),
+            "--browser.serverAddress", UI_HOST, "--browser.gatherUsageStats", "false",
+            "--server.headless", "false" if open_browser else "true",
+            "--global.developmentMode", "false"]
+
+
+def cmd_ui(args: argparse.Namespace, conn, run=subprocess.run) -> int:
+    env = dict(os.environ)
+    env[ui_context.DB_ENV] = str(Path(args.db or db.get_db_path()).resolve())
+    src = str(Path(__file__).resolve().parents[1])
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (src, env.get("PYTHONPATH")) if p)
+    print(messages.UI_STARTING.format(port=args.port))
+    try:
+        return run(ui_command(args.port, not args.no_browser), cwd=db.PROJECT_ROOT, env=env).returncode
+    except KeyboardInterrupt:
+        return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -774,6 +747,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_bt.add_argument("--start", help=messages.CLI_HELP_BACKTEST_START)
     p_bt.add_argument("--end", help=messages.CLI_HELP_BACKTEST_END)
     p_bt.set_defaults(func=cmd_backtest)
+    p_ui = sub.add_parser("ui", help=messages.CLI_HELP_UI)
+    p_ui.add_argument("--port", type=int, default=UI_DEFAULT_PORT,
+                      help=messages.CLI_HELP_UI_PORT.format(port=UI_DEFAULT_PORT))
+    p_ui.add_argument("--no-browser", action="store_true", help=messages.CLI_HELP_UI_NO_BROWSER)
+    p_ui.set_defaults(func=cmd_ui)
     return parser
 
 

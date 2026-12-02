@@ -7,7 +7,10 @@ name = "carteira"
 version = "0.1.0"
 description = "Local app that analyzes a personal investment portfolio and recommends where to invest each contribution."
 requires-python = ">=3.11"
-dependencies = ["yfinance>=0.2", "pymupdf>=1.24"]
+dependencies = ["yfinance>=0.2", "pymupdf>=1.24", "streamlit>=1.50"]
+
+[project.scripts]
+carteira = "carteira.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

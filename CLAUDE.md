@@ -25,6 +25,17 @@ Python 3.11+, SQLite, pytest.
 - `data/processed/` — processed output (not versioned)
 - `config/` — local configuration
 
+## UI (local web interface, `carteira ui`)
+- Streamlit app in `src/carteira/ui/` (entry `app.py`, one file per page in `ui/views/`).
+- Pages call `carteira.services` only: no SQL, no business logic, no calculations in pages.
+  CLI commands use the same services, so CLI and UI never diverge.
+- Services (`src/carteira/services/`) return plain data (dataclasses); no printing, no Streamlit imports.
+- All visible text in `messages.py` (UI section); money via `format_brl`, percent via `format_pct`.
+- Colors/styles only in `ui/style.py` (mirrored in `.streamlit/config.toml`, kept in sync by a test).
+  Never convey meaning by color alone: add an icon and a label.
+- Local only: bind to 127.0.0.1, usage statistics off, no external requests, fonts or CDNs.
+- Charts: Streamlit built-ins (Altair) only. Every page gets an AppTest smoke test in `tests/test_ui.py`.
+
 ## Tests
 ```bash
 .venv\Scripts\activate

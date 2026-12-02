@@ -1,0 +1,37 @@
+"""Streamlit entry point: page config, shared style and sidebar navigation.
+
+Started by `carteira ui` (bound to 127.0.0.1). Pages live in ui/views/.
+"""
+
+import sys
+from pathlib import Path
+
+_SRC = Path(__file__).resolve().parents[2]
+if str(_SRC) not in sys.path:             # running from a source checkout without installing
+    sys.path.insert(0, str(_SRC))
+
+import streamlit as st  # noqa: E402
+
+from carteira import messages as m  # noqa: E402
+from carteira.ui import context, style  # noqa: E402
+
+PAGES = [  # (view file, material icon); order = sidebar order
+    ("painel", ":material/dashboard:"),
+    ("carteira", ":material/account_balance_wallet:"),
+    ("dados", ":material/database:"),
+    ("revisao", ":material/fact_check:"),
+    ("analises", ":material/analytics:"),
+    ("aporte", ":material/savings:"),
+    ("historico", ":material/history:"),
+    ("backtest", ":material/query_stats:"),
+    ("configuracoes", ":material/settings:"),
+]
+
+st.set_page_config(page_title=m.UI_APP_TITLE, page_icon=":material/account_balance_wallet:", layout="wide")
+style.inject()
+nav = st.navigation([st.Page(f"views/{name}.py", title=m.UI_PAGE_TITLES[name], icon=icon, url_path=name,
+                             default=(name == "painel")) for name, icon in PAGES])
+with st.sidebar:
+    st.caption(m.UI_SIDEBAR_LOCAL)
+    st.caption(m.UI_SIDEBAR_DB.format(path=context.db_path()))
+nav.run()

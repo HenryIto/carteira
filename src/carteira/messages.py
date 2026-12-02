@@ -701,3 +701,175 @@ BT_DIST_HEADERS = ["FII", "CVM", "Yahoo", "Diferença"]
 BT_DIST_NONE = "Nenhum FII no universo."
 BT_NA = "—"
 UPDATE_NO_PROVIDER_ANSWER = "o provedor não respondeu"
+
+
+# --- Web interface (carteira ui) ----------------------------------------------------------
+CLI_HELP_UI = "abre a interface web local (somente em 127.0.0.1)"
+CLI_HELP_UI_PORT = "porta local da interface (padrão: {port})"
+CLI_HELP_UI_NO_BROWSER = "não abre o navegador automaticamente"
+UI_STARTING = "Interface em http://127.0.0.1:{port} (Ctrl+C para encerrar)."
+
+UI_APP_TITLE = "Carteira"
+UI_SIDEBAR_LOCAL = "Execução 100% local · sem IA · sem serviços externos"
+UI_SIDEBAR_DB = "Banco de dados: {path}"
+UI_PAGE_TITLES = {
+    "painel": "Painel",
+    "carteira": "Carteira",
+    "dados": "Dados",
+    "revisao": "Revisão",
+    "analises": "Análises",
+    "aporte": "Aporte",
+    "historico": "Histórico",
+    "backtest": "Backtest",
+    "configuracoes": "Configurações",
+}
+UI_PLACEHOLDER = "Esta página chega nas próximas etapas. Por enquanto, use a linha de comando: {hint}"
+UI_PLACEHOLDER_HINTS = {
+    "dados": "carteira update, carteira status, carteira inbox",
+    "revisao": "carteira review",
+    "analises": "carteira analyze, carteira explain",
+    "historico": "carteira historico",
+    "backtest": "carteira backtest",
+    "configuracoes": "arquivos em config/",
+}
+
+# status badges: icon + text, never color alone
+UI_BADGE_OK = "✓ {text}"
+UI_BADGE_WARN = "⚠ {text}"
+UI_BADGE_BLOCK = "⛔ {text}"
+UI_BADGE_APPROX = "≈ {text}"
+UI_YES = "Sim"
+UI_NO = "Não"
+UI_NONE = "—"
+
+# Painel
+UI_PAINEL_CAPTION = "Visão geral da carteira, valorizada pela última cotação registrada."
+UI_EMPTY_PORTFOLIO = "Nenhuma posição cadastrada ainda. Importe um CSV na página Carteira."
+UI_LINK_CARTEIRA = "Ir para Carteira"
+UI_STALE_BANNER = ("⚠ Dados desatualizados: {count} ativo(s) com cotação ou relatório CVM fora do prazo "
+                   "(preço {price_days} dias, CVM {cvm_days} dias). Atualize antes de decidir.")
+UI_STALE_LINK = "Ver situação dos dados"
+UI_CARD_TOTAL = "Valor da carteira"
+UI_CARD_TOTAL_APPROX = "≈ {value}"
+UI_CARD_TOTAL_HELP = ("Ações e FIIs pela última cotação. Renda fixa (e ativos sem cotação) a valor "
+                      "aplicado/preço de custo, por isso o total é aproximado.")
+UI_CARD_POSITIONS = "Posições"
+UI_CARD_TARGETS = "Soma das metas"
+UI_CARD_TARGETS_OK = "✓ 100%"
+UI_CARD_TARGETS_BAD = "⚠ {total}"
+UI_APPROX_NOTE = "≈ {amount} do total são valores aproximados (renda fixa a valor aplicado ou ativo sem cotação)."
+UI_ALLOC_TITLE = "Alocação por classe: atual × meta"
+UI_SERIES_CURRENT = "Atual"
+UI_SERIES_TARGET = "Meta"
+UI_COL_CLASS = "Classe"
+UI_COL_VALUE = "Valor"
+UI_COL_CURRENT = "Atual"
+UI_COL_TARGET = "Meta"
+UI_COL_GAP = "Diferença"
+UI_COL_PCT = "Percentual"
+UI_GAP_BELOW = "▼ {gap} p.p. abaixo"
+UI_GAP_ABOVE = "▲ {gap} p.p. acima"
+UI_GAP_EQUAL = "= na meta"
+UI_GAP_NO_TARGET = "sem meta"
+UI_TARGETS_SUM_WARNING = "⚠ As metas somam {total}, e não 100%. Ajuste em Carteira → Metas."
+UI_ALERTS_TITLE = "Alertas principais"
+UI_ALERTS_NONE = "✓ Nenhum alerta nas últimas análises."
+UI_ALERT_BLOCKING = "bloqueia aporte"
+UI_ALERT_ATTENTION = "atenção"
+UI_ALERT_ITEM = "{badge} **{label}** — {message}"
+UI_LAST_REC_TITLE = "Última recomendação"
+UI_LAST_REC_NONE = "Nenhuma recomendação gravada ainda."
+UI_LAST_REC_SUMMARY = "Recomendação #{id} de {date} · aporte de {amount}"
+UI_LINK_APORTE = "Ir para Aporte"
+
+# Carteira
+UI_TAB_POSITIONS = "Posições"
+UI_TAB_IMPORT = "Importar CSV"
+UI_TAB_TARGETS = "Metas"
+UI_TAB_CANDIDATES = "Candidatos"
+UI_FILTER_CLASS = "Classes"
+UI_FILTER_SEARCH = "Buscar ticker ou nome"
+UI_POSITIONS_CAPTION = "Valores a preço de custo (renda fixa a valor aplicado), como em 'carteira show'."
+UI_POSITIONS_NONE_MATCH = "Nenhuma posição corresponde ao filtro."
+UI_CLASS_HEADER = "{label} · {value} · {pct} da carteira"
+UI_POSITIONS_TOTAL = "Total a preço de custo: {total}"
+UI_COL_TICKER = "Ticker"
+UI_COL_NAME = "Nome"
+UI_COL_SECTOR = "Setor"
+UI_COL_QTY = "Qtde"
+UI_COL_AVG_PRICE = "Preço médio"
+UI_COL_ISSUER = "Emissor"
+UI_COL_RATE = "Taxa"
+UI_COL_MATURITY = "Vencimento"
+UI_COL_INVESTED = "Valor aplicado"
+UI_RATE = "{rate}% {index}"
+UI_IMPORT_HELP = ("Envie um CSV no formato descrito em docs/csv_format.md. Importar o mesmo arquivo de novo "
+                  "não duplica posições.")
+UI_IMPORT_FILE = "Arquivo CSV"
+UI_IMPORT_BUTTON = "Importar"
+UI_IMPORT_DONE = "✓ {count} linha(s) importada(s) de {name}."
+UI_IMPORT_FATAL = "⛔ Arquivo não importado: {message}"
+UI_IMPORT_ERRORS = "⚠ {count} linha(s) inválida(s) ignorada(s):"
+UI_COL_LINE = "Linha"
+UI_COL_ERROR = "Erro"
+UI_TARGETS_HELP = "Percentual de cada classe na carteira. Use vírgula ou ponto (ex.: 27,5). Em branco = 0."
+UI_TARGETS_SUM = "Soma: {total}"
+UI_TARGETS_SUM_MISSING = "⚠ Soma: {total} — faltam {diff} p.p. para 100%."
+UI_TARGETS_SUM_EXCESS = "⚠ Soma: {total} — passa {diff} p.p. de 100%."
+UI_TARGETS_SUM_OK = "✓ Soma: 100%"
+UI_TARGETS_SAVE = "Salvar metas"
+UI_TARGETS_SAVED = "✓ Metas salvas."
+UI_TARGETS_FIELD_ERROR = "{label}: {message}"
+UI_CANDIDATES_HELP = ("Candidatos podem receber aportes mesmo sem posição. Ativos com posição já participam "
+                      "do aporte.")
+UI_CANDIDATES_NONE = "Nenhum candidato marcado."
+UI_COL_ASSET = "Ativo"
+UI_COL_HAS_POSITION = "Tem posição"
+UI_CAND_ADD_TITLE = "Adicionar candidato"
+UI_CAND_KEY = "Ticker (ou nome, na renda fixa)"
+UI_CAND_CLASS = "Classe (só para ativo novo)"
+UI_CAND_CLASS_EXISTING = "Já cadastrado"
+UI_CAND_NAME = "Nome (opcional)"
+UI_CAND_SECTOR = "Setor (opcional)"
+UI_CAND_ADD = "Adicionar"
+UI_CAND_REMOVE_TITLE = "Remover candidato"
+UI_CAND_REMOVE_SELECT = "Candidato"
+UI_CAND_REMOVE = "Remover"
+UI_CAND_KEY_REQUIRED = "informe o ticker ou o nome do ativo"
+UI_CAND_UNKNOWN = "Ativo '{key}' não encontrado. Para cadastrar um ativo novo escolha a classe."
+
+# Aporte
+UI_APORTE_CAPTION = "Só recomendação: nenhuma ordem é enviada e nada é vendido."
+UI_APORTE_VALUE = "Valor do aporte (R$)"
+UI_APORTE_VALUE_PLACEHOLDER = "1.500,00"
+UI_APORTE_VALUE_HELP = "Formato brasileiro: ponto para milhar e vírgula para centavos."
+UI_APORTE_CALC = "Calcular"
+UI_APORTE_STALE = ("⚠ {share}% dos ativos ({count} de {total}) estão com dados desatualizados (limite: "
+                   "{limit}%). Atualize os dados antes de decidir: {items}")
+UI_APORTE_APPROX = "≈ Valores aproximados: renda fixa a valor aplicado ou ativo sem cotação (preço de custo)."
+UI_CARD_CONTRIBUTION = "Aporte"
+UI_CARD_BOUGHT = "Em compras"
+UI_CARD_RESERVE = "Reserva"
+UI_CARD_LEFTOVER = "Sobra"
+UI_APORTE_PORTFOLIO = "Carteira atual {portfolio}; após o aporte {after}."
+UI_BUDGET_TITLE = "Orçamento por classe"
+UI_BUDGET_LABEL = "{label} · {amount}"
+UI_LINES_TITLE = "Compras recomendadas"
+UI_COL_UNITS = "Unidades"
+UI_COL_AMOUNT = "Valor"
+UI_COL_SCORE = "Nota"
+UI_COL_COVERAGE = "Cobertura"
+UI_COL_REASON = "Motivo"
+UI_COL_BUDGET = "Orçamento"
+UI_COL_TARGET_AFTER = "Meta após aporte"
+UI_COL_POSITION = "Posição"
+UI_COL_DECISION = "Decisão"
+UI_DECISION_IN = "✓ incluído"
+UI_DECISION_OUT = "✗ excluído"
+UI_RESERVE_TITLE = "Reserva e sobra"
+UI_EXPLAIN = "Explicar"
+UI_SAVE = "Salvar recomendação"
+UI_SAVED = "✓ Recomendação #{id} gravada no histórico."
+UI_REPORT = "Gerar relatório HTML"
+UI_REPORT_DONE = "✓ Relatório gravado em {path}"
+UI_REPORT_DOWNLOAD = "Baixar relatório (HTML)"

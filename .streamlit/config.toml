@@ -1,0 +1,38 @@
+# Local web UI (carteira ui). Runs on this machine only.
+# Colors mirror carteira/ui/style.py THEME (tests/test_ui.py keeps them in sync).
+
+[server]
+address = "127.0.0.1"          # never listen on other interfaces
+headless = true                # `carteira ui` opens the browser itself
+fileWatcherType = "none"
+runOnSave = false
+
+[browser]
+gatherUsageStats = false       # no telemetry
+serverAddress = "127.0.0.1"
+
+[global]
+developmentMode = false
+
+[client]
+toolbarMode = "minimal"        # no deploy button / external links
+showErrorDetails = "full"
+
+[theme]
+font = "sans-serif"            # bundled/system fonts only; nothing downloaded
+baseRadius = "medium"
+showSidebarBorder = true
+
+[theme.light]
+primaryColor = "#1f6fd1"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f6f9"
+textColor = "#1b2430"
+borderColor = "#dde2ea"
+
+[theme.dark]
+primaryColor = "#4c9bef"
+backgroundColor = "#11161d"
+secondaryBackgroundColor = "#1a212b"
+textColor = "#e8edf3"
+borderColor = "#2c3542"

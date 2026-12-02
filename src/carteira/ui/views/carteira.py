@@ -1,0 +1,132 @@
+"""Carteira: positions, CSV import, target allocation and candidates."""
+
+from decimal import Decimal
+
+import streamlit as st
+
+from carteira import db
+from carteira import messages as m
+from carteira.services import candidates, importing, portfolio, targets
+from carteira.ui import context, fmt, widgets
+
+st.title(m.UI_PAGE_TITLES["carteira"])
+widgets.show_flash()
+tab_pos, tab_imp, tab_tgt, tab_cand = st.tabs([m.UI_TAB_POSITIONS, m.UI_TAB_IMPORT, m.UI_TAB_TARGETS,
+                                               m.UI_TAB_CANDIDATES])
+
+with context.connection() as conn:
+    # --- positions -----------------------------------------------------------------
+    with tab_pos:
+        data = portfolio.holdings(conn)
+        if not data.positions:
+            st.info(m.UI_EMPTY_PORTFOLIO, icon=":material/info:")
+        else:
+            c1, c2 = st.columns([3, 2])
+            chosen = c1.multiselect(m.UI_FILTER_CLASS, list(db.ASSET_CLASSES), default=list(db.ASSET_CLASSES),
+                                    format_func=fmt.class_label)
+            search = c2.text_input(m.UI_FILTER_SEARCH)
+            shown = portfolio.filter_positions(data.positions, chosen, search)
+            st.caption(m.UI_POSITIONS_CAPTION)
+            if not shown:
+                st.info(m.UI_POSITIONS_NONE_MATCH)
+            for c in data.classes:
+                items = [p for p in shown if p.asset_class == c.asset_class]
+                if not items:
+                    continue
+                st.markdown("#### " + m.UI_CLASS_HEADER.format(
+                    label=fmt.class_label(c.asset_class), value=fmt.brl(c.value_cents), pct=fmt.pct(c.current_pct)))
+                if c.asset_class == "fixed_income":
+                    widgets.table([{
+                        m.UI_COL_NAME: p.name, m.UI_COL_ISSUER: p.issuer or m.UI_NONE,
+                        m.UI_COL_RATE: m.UI_NONE if p.rate is None else m.UI_RATE.format(
+                            rate=m.format_decimal(p.rate), index=p.index_type or ""),
+                        m.UI_COL_MATURITY: m.format_date(p.maturity_date),
+                        m.UI_COL_INVESTED: fmt.brl(p.value_cents)} for p in items])
+                else:
+                    widgets.table([{
+                        m.UI_COL_TICKER: p.ticker or m.UI_NONE, m.UI_COL_NAME: p.name,
+                        m.UI_COL_SECTOR: p.sector or m.UI_NONE, m.UI_COL_QTY: m.format_quantity(p.quantity),
+                        m.UI_COL_AVG_PRICE: m.UI_NONE if p.avg_price_cents is None else fmt.brl(p.avg_price_cents),
+                        m.UI_COL_VALUE: fmt.brl(p.value_cents)} for p in items])
+            st.markdown(m.UI_POSITIONS_TOTAL.format(total=fmt.brl(data.total_cents)))
+
+    # --- import ----------------------------------------------------------------------
+    with tab_imp:
+        st.caption(m.UI_IMPORT_HELP)
+        upload = st.file_uploader(m.UI_IMPORT_FILE, type=["csv"])
+        if st.button(m.UI_IMPORT_BUTTON, type="primary", disabled=upload is None):
+            result = importing.import_bytes(conn, upload.getvalue(), upload.name)
+            if result.fatal:
+                st.error(m.UI_IMPORT_FATAL.format(message=result.fatal))
+            else:
+                st.success(m.UI_IMPORT_DONE.format(count=result.imported, name=upload.name))
+            if result.errors:
+                st.warning(m.UI_IMPORT_ERRORS.format(count=len(result.errors)))
+                widgets.table([{m.UI_COL_LINE: line, m.UI_COL_ERROR: msg} for line, msg in result.errors])
+
+    # --- targets -----------------------------------------------------------------------
+    with tab_tgt:
+        st.caption(m.UI_TARGETS_HELP)
+        current = targets.get_targets(conn)
+        texts = {}
+        cols = st.columns(2)
+        for i, asset_class in enumerate(db.ASSET_CLASSES):
+            bp = current.get(asset_class)
+            texts[asset_class] = cols[i % 2].text_input(
+                fmt.class_label(asset_class), key=f"target_{asset_class}",
+                value="" if bp is None else m.format_decimal(Decimal(bp) / 100).removesuffix(",00"))
+        parsed, errors = targets.parse_all(texts)
+        if not errors:
+            total = Decimal(sum(parsed.values())) / 100
+            if total == 100:
+                st.markdown(m.UI_TARGETS_SUM_OK)
+            elif total < 100:
+                st.markdown(m.UI_TARGETS_SUM_MISSING.format(total=fmt.pct(total), diff=m.format_decimal(100 - total, 1)))
+            else:
+                st.markdown(m.UI_TARGETS_SUM_EXCESS.format(total=fmt.pct(total), diff=m.format_decimal(total - 100, 1)))
+        for asset_class, msg in errors.items():
+            st.error(m.UI_TARGETS_FIELD_ERROR.format(label=fmt.class_label(asset_class), message=msg))
+        if st.button(m.UI_TARGETS_SAVE, type="primary"):
+            out = targets.save_targets(conn, texts)
+            if out.ok:
+                widgets.flash(True, m.UI_TARGETS_SAVED)
+                st.rerun()
+            if out.total_error:
+                st.error(out.total_error)
+
+    # --- candidates ------------------------------------------------------------------------
+    with tab_cand:
+        st.caption(m.UI_CANDIDATES_HELP)
+        cands = candidates.list_candidates(conn)
+        if cands:
+            widgets.table([{m.UI_COL_ASSET: c.label, m.UI_COL_CLASS: fmt.class_label(c.asset_class),
+                            m.UI_COL_SECTOR: c.sector or m.UI_NONE, m.UI_COL_HAS_POSITION: fmt.yes_no(c.has_position)}
+                           for c in cands])
+        else:
+            st.caption(m.UI_CANDIDATES_NONE)
+        left, right = st.columns(2, gap="large")
+        with left, st.form("add_candidate", clear_on_submit=True):
+            st.markdown("**" + m.UI_CAND_ADD_TITLE + "**")
+            key = st.text_input(m.UI_CAND_KEY)
+            asset_class = st.selectbox(m.UI_CAND_CLASS, [None, *db.ASSET_CLASSES],
+                                       format_func=lambda c: m.UI_CAND_CLASS_EXISTING if c is None else fmt.class_label(c))
+            name = st.text_input(m.UI_CAND_NAME)
+            sector = st.text_input(m.UI_CAND_SECTOR)
+            if st.form_submit_button(m.UI_CAND_ADD, type="primary"):
+                if not key.strip():
+                    st.error(m.UI_CAND_KEY_REQUIRED)
+                else:
+                    out = candidates.add_candidate(conn, key.strip(), asset_class, name.strip() or None,
+                                                   sector.strip() or None)
+                    widgets.flash(out.ok, out.message if out.ok or asset_class
+                                  else m.UI_CAND_UNKNOWN.format(key=key.strip()))
+                    st.rerun()
+        with right:
+            if cands:
+                st.markdown("**" + m.UI_CAND_REMOVE_TITLE + "**")
+                chosen_id = st.selectbox(m.UI_CAND_REMOVE_SELECT, [c.asset_id for c in cands],
+                                         format_func={c.asset_id: c.label for c in cands}.get)
+                if st.button(m.UI_CAND_REMOVE):
+                    out = candidates.remove_candidate(conn, str(chosen_id))
+                    widgets.flash(out.ok, out.message)
+                    st.rerun()
