@@ -129,6 +129,71 @@ CREATE TABLE IF NOT EXISTS fii_monthly (
     PRIMARY KEY (asset_id, reference_date)
 );
 
+-- Market universe (CVM open data): every FII and listed company, used ONLY to search for candidates.
+-- Kept apart from `assets` (your positions and candidates). Identifiers are CNPJ digits.
+CREATE TABLE IF NOT EXISTS universe_fii (
+    cnpj TEXT PRIMARY KEY,
+    ticker TEXT,                         -- DERIVED from the ISIN: BR + 4 letters + CTF... -> 4 letters + '11'
+    ticker_status TEXT NOT NULL,         -- derived | none | ambiguous (same ISIN, same month) | superseded
+    isin TEXT,
+    name TEXT NOT NULL,
+    segment TEXT,                        -- Segmento_Atuacao, as reported
+    target_public TEXT,                  -- Publico_Alvo
+    exclusive INTEGER NOT NULL,          -- 1 = exclusive fund
+    listed INTEGER NOT NULL,             -- 1 = traded on the exchange (Mercado_Negociacao_Bolsa)
+    reference_date TEXT NOT NULL,        -- report the identity data came from
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS universe_fii_monthly (
+    cnpj TEXT NOT NULL,
+    reference_date TEXT NOT NULL,
+    net_worth_cents INTEGER,
+    shares_outstanding REAL,
+    dividend_yield_month REAL,           -- fraction, as reported
+    holders INTEGER,                     -- Total_Numero_Cotistas
+    total_assets_cents INTEGER,
+    liabilities_cents INTEGER,
+    invested_cents INTEGER,              -- Total_Investido
+    real_estate_cents INTEGER,           -- properties + real-estate companies (brick)
+    receivables_cents INTEGER,           -- CRI/CRA, LCI/LCA, LIG, debentures... (paper)
+    fii_shares_cents INTEGER,            -- shares of other FIIs (fund of funds)
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL,
+    PRIMARY KEY (cnpj, reference_date)
+);
+
+CREATE TABLE IF NOT EXISTS universe_company (
+    cnpj TEXT PRIMARY KEY,
+    cvm_code TEXT,                       -- digits without leading zeros
+    name TEXT NOT NULL,
+    sector TEXT,                         -- Setor_Atividade
+    registration_status TEXT,            -- Situacao_Registro_CVM (Ativo, Suspenso, Cancelado)
+    issuer_status TEXT,                  -- Situacao_Emissor (Fase Operacional, Recuperação Judicial...)
+    reference_date TEXT NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS universe_ticker (
+    ticker TEXT PRIMARY KEY,             -- Codigo_Negociacao (exchange-traded shares and units only)
+    cnpj TEXT NOT NULL,
+    security TEXT NOT NULL,              -- Ações Ordinárias / Ações Preferenciais / Units
+    listing_segment TEXT,                -- Novo Mercado, Nível 1...
+    reference_date TEXT NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL
+);
+
 -- DFP (annual) / ITR (quarterly). Income lines are accumulated from period_start
 -- (fiscal-year start) to reference_date; balance lines are at reference_date.
 -- NULL means the line is absent in that company's statements (e.g. debt at banks).

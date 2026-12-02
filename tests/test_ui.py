@@ -18,6 +18,7 @@ from carteira.ui import context, style
 from test_allocation import CFG_TEXT, add_asset, seed
 from test_analysis import TODAY, populate
 from test_services_data import pdf_bytes
+from test_universe import fill_universe
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "carteira" / "ui" / "app.py"
@@ -186,6 +187,25 @@ def test_carteira_candidate_needs_bad_config_is_shown_not_raised(db_path, monkey
     at = open_page("carteira")
     assert any("config/candidates.toml" in e.value for e in at.error)
     assert m.UI_ERROR_GENERIC not in [e.value for e in at.error]
+
+
+def test_carteira_universe_empty_points_to_dados(db_path):
+    at = open_page("carteira")
+    assert m.UNIVERSE_EMPTY in texts(at)
+
+
+def test_carteira_universe_search_and_add_from_cvm(db_path, tmp_path):
+    fill(db_path, lambda conn: fill_universe(conn, tmp_path / "raw"))
+    at = open_page("carteira")
+    assert "2 FIIs e 3 tickers de ações" in texts(at)
+    table = next(d.value for d in at.dataframe if m.UI_UNIVERSE_COL_TYPE in d.value.columns)
+    assert list(table[m.UI_COL_TICKER]) == ["HGLG11", "KNCR11", "BNKX11", "BNKX4", "WEGE3"]
+    at.text_input(key="universe_search").set_value("papel").run()
+    table = next(d.value for d in at.dataframe if m.UI_UNIVERSE_COL_TYPE in d.value.columns)
+    assert list(table[m.UI_COL_TICKER]) == ["KNCR11"] and list(table[m.UI_UNIVERSE_COL_TYPE]) == ["Papel"]
+    next(ti for ti in at.text_input if ti.label == m.UI_CAND_KEY).set_value("KNCR11")
+    next(b for b in at.button if b.label == m.UI_CAND_ADD).click().run()
+    assert not at.exception and any("KNCR11 cadastrado como candidato" in x.value for x in at.success)
 
 
 # --- Aporte ---------------------------------------------------------------------------

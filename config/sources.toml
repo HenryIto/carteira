@@ -43,3 +43,18 @@ fii_url_template = "https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_
 dfp_url_template = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_{year}.zip"
 itr_url_template = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/ITR/DADOS/itr_cia_aberta_{year}.zip"
 years_back = 1   # also read this many previous years
+
+[universe]
+# Market universe for the candidate search: every FII and listed company in the CVM open data.
+# FIIs reuse [cvm] fii_url_template (same files, same cache). Companies come from the FCA
+# (formulário cadastral): fca_cia_aberta_{geral,valor_mobiliario}_YYYY.csv
+#   geral: CNPJ_Companhia, Data_Referencia, Versao, Nome_Empresarial, Codigo_CVM, Setor_Atividade,
+#          Situacao_Registro_CVM, Situacao_Emissor
+#   valor_mobiliario: CNPJ_Companhia, Data_Referencia, Versao, Valor_Mobiliario, Codigo_Negociacao,
+#          Mercado, Data_Fim_Negociacao, Segmento
+# Reads the current year and [cvm] years_back previous years; the newest report of each entity wins.
+fca_url_template = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FCA/DADOS/fca_cia_aberta_{year}.zip"
+# FII tickers are DERIVED from the ISIN. When several funds report the same ISIN, a fund that stopped
+# reporting more than this many months before the newest one loses the ticker (old CNPJ replaced);
+# if more than one is still reporting, none of them gets the ticker (ambiguous: never guess).
+superseded_after_months = 6

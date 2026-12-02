@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from .. import db, messages
 from ..analysis import runner as analysis_runner
+from . import universe
 from .common import Outcome
 
 
@@ -44,6 +45,13 @@ def add_candidate(conn: sqlite3.Connection, key: str, asset_class: str | None = 
     if asset is not None:
         db.set_candidate(conn, asset["id"], True)
         return Outcome(True, messages.CANDIDATE_ADDED.format(label=asset["ticker"] or asset["name"]))
+    found = universe.lookup(conn, key, typed=False)
+    if found is not None and asset_class in (None, found.asset_class):
+        return _create_from_universe(conn, found, name, sector)
+    if found is not None:
+        return Outcome(False, messages.CANDIDATE_CLASS_MISMATCH.format(
+            key=found.ticker, given=messages.CLASS_LABELS[asset_class],
+            found=messages.CLASS_LABELS[found.asset_class]))
     if not asset_class:
         return Outcome(False, messages.CANDIDATE_UNKNOWN.format(key=key))
     if asset_class not in db.ASSET_CLASSES:
@@ -56,3 +64,14 @@ def add_candidate(conn: sqlite3.Connection, key: str, asset_class: str | None = 
     db.set_candidate(conn, asset_id, True)
     return Outcome(True, messages.CANDIDATE_CREATED.format(label=ticker or name,
                                                            class_name=messages.CLASS_LABELS[asset_class]))
+
+
+def _create_from_universe(conn: sqlite3.Connection, item: universe.UniverseItem, name: str | None,
+                          sector: str | None) -> Outcome:
+    """New candidate with class, name, CNPJ, CVM code and sector from the CVM registration (user values win)."""
+    asset_id = db.upsert_asset(conn, item.ticker, name or item.name, item.asset_class,
+                              sector or universe.sector_for(item))
+    conn.execute("UPDATE assets SET cnpj = ?, cvm_code = ? WHERE id = ?", (item.cnpj, item.cvm_code, asset_id))
+    db.set_candidate(conn, asset_id, True)
+    return Outcome(True, messages.CANDIDATE_CREATED_FROM_UNIVERSE.format(
+        label=item.ticker, class_name=messages.CLASS_LABELS[item.asset_class], name=name or item.name))

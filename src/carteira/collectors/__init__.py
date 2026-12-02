@@ -6,7 +6,7 @@ import sqlite3
 from typing import Callable
 
 from .. import messages
-from . import cvm, distributions, prices, rates, treasury
+from . import cvm, distributions, prices, rates, treasury, universe
 from .common import CollectorResult, load_sources
 
 COLLECTORS: dict[str, Callable[..., CollectorResult]] = {
@@ -14,6 +14,7 @@ COLLECTORS: dict[str, Callable[..., CollectorResult]] = {
     "distributions": distributions.collect,
     "treasury": treasury.collect,
     "rates": rates.collect,
+    "universe": universe.collect,          # before cvm: it can fill missing CNPJ / CVM codes
     "cvm": cvm.collect,
 }
 

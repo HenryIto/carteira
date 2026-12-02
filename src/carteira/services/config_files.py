@@ -203,6 +203,7 @@ _CANDIDATES_FIELDS = (            # ranges mirror needs.parse_config
     ("diagnosis", "min_eligible", "int", 0, 100, ()),
     ("diagnosis", "max_asset_pct_of_class", "float", 0.01, 100, ()),
     ("diagnosis", "max_group_pct_of_class", "float", 0.01, 100, ()),
+    ("universe", "fii_type_min_share", "float", 0.5, 1, ()),
 )
 
 
