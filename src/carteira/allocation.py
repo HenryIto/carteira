@@ -408,25 +408,35 @@ def load_assets(conn: sqlite3.Connection, today: date, price_days: int) -> list[
         has_position = r["quantity"] is not None and (r["quantity"] > 0 or (r["invested_amount"] or 0) > 0)
         if not has_position and not r["is_candidate"]:
             continue
-        fixed = r["asset_class"] == FIXED_INCOME
-        value, approx = 0, False
-        if has_position:
-            if fixed or r["invested_amount"] is not None:
-                value, approx = r["invested_amount"] or 0, True
-            elif r["close_cents"]:
-                value = int((Decimal(repr(r["quantity"])) * r["close_cents"]).to_integral_value())
-            else:
-                value, approx = int((Decimal(repr(r["quantity"])) * r["avg_price"]).to_integral_value()), True
         alerts = tuple(x["code"] for x in conn.execute(
             "SELECT code FROM analysis_alerts WHERE score_id = ? ORDER BY id", (r["score_id"],))) \
             if r["score_id"] else ()
-        price_old = (not fixed) and (r["close_date"] is None
-                                     or (today - date.fromisoformat(r["close_date"])).days > price_days)
-        out.append(Asset(r["id"], r["label"], r["asset_class"], has_position, value, approx,
-                         None if fixed else r["close_cents"], None if fixed else r["close_date"],
-                         r["total_score"], r["coverage"], r["status"], r["run_id"], alerts,
-                         price_old or "stale_data" in alerts))
+        out.append(make_asset(r["id"], r["label"], r["asset_class"], has_position, r["quantity"],
+                              r["avg_price"], r["invested_amount"], r["close_cents"], r["close_date"],
+                              r["total_score"], r["coverage"], r["status"], r["run_id"], alerts,
+                              today, price_days))
     return out
+
+
+def make_asset(asset_id: int, label: str, asset_class: str, has_position: bool, quantity: float | None,
+               avg_price: int | None, invested_amount: int | None, close_cents: int | None,
+               close_date: str | None, score: float | None, coverage: float | None, status: str | None,
+               run_id: int | None, alerts: tuple[str, ...], today: date, price_days: int) -> Asset:
+    """Allocation view of one asset: valuation at the last close and staleness. Shared with the backtest."""
+    fixed = asset_class == FIXED_INCOME
+    value, approx = 0, False
+    if has_position:
+        if fixed or invested_amount is not None:
+            value, approx = invested_amount or 0, True
+        elif close_cents:
+            value = int((Decimal(repr(quantity)) * close_cents).to_integral_value())
+        else:
+            value, approx = int((Decimal(repr(quantity)) * avg_price).to_integral_value()), True
+    price_old = (not fixed) and (close_date is None
+                                 or (today - date.fromisoformat(close_date)).days > price_days)
+    return Asset(asset_id, label, asset_class, has_position, value, approx,
+                 None if fixed else close_cents, None if fixed else close_date,
+                 score, coverage, status, run_id, alerts, price_old or "stale_data" in alerts)
 
 
 def run(conn: sqlite3.Connection, contribution_cents: int, cfg: AllocConfig,

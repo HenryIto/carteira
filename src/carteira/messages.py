@@ -593,3 +593,12 @@ REPORT_METHOD = [
 ]
 REPORT_HTML_FOOTER = "Gerado localmente a partir dos dados gravados na recomendação #{id}."
 REPORT_CLASS_RESERVE = "Reserva e sobra"
+
+# --- backtest -------------------------------------------------------------------------------
+BT_CFG_NOT_FOUND = "arquivo de configuração do backtest não encontrado: {path}"
+BT_CFG_INVALID = "configuração do backtest inválida: {detail}"
+BT_CFG_MISSING = "configuração do backtest: falta a chave '{key}'"
+BT_CFG_UNKNOWN = "configuração do backtest: chave desconhecida '{key}'"
+BT_CFG_INT = "configuração do backtest: '{key}' deve ser um número inteiro maior ou igual a {low}"
+BT_CFG_MONTH = "configuração do backtest: '{key}' deve estar no formato AAAA-MM (recebido: {value})"
+BT_CFG_HORIZONS = "configuração do backtest: simulation.horizons_months deve ser uma lista de inteiros positivos"

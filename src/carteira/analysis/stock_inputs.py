@@ -41,10 +41,16 @@ def _pct_change(now: float | None, before: float | None) -> float | None:
 
 
 def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
-                 today: date) -> AssetInputs:
+                 today: date, pit=None) -> AssetInputs:
+    """`pit` (carteira.pit.PointInTime) keeps only statements already public on pit.as_of."""
     out = AssetInputs()
-    rows = conn.execute("SELECT * FROM company_statements WHERE asset_id = ? "
-                        "ORDER BY reference_date", (asset["id"],)).fetchall()
+    if pit is None:
+        rows = conn.execute("SELECT * FROM company_statements WHERE asset_id = ? "
+                            "ORDER BY reference_date", (asset["id"],)).fetchall()
+    else:
+        visible, params = pit.statements_sql()
+        rows = conn.execute(f"SELECT * FROM company_statements WHERE asset_id = ? AND {visible} "
+                            "ORDER BY reference_date", (asset["id"], *params)).fetchall()
     for name in VALUATION_INPUTS:
         if shares_outstanding(conn, asset) is None:
             out.values[name] = InputValue(name, None, note=messages.NOTE_NO_SHARES)

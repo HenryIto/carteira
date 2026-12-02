@@ -472,16 +472,30 @@ def position_value_cents(row: sqlite3.Row) -> int:
     return int(value.to_integral_value())
 
 
-def latest_positions(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    """Latest position (by as_of_date) of each asset, joined with asset data."""
+def latest_positions(conn: sqlite3.Connection, until: str | None = None) -> list[sqlite3.Row]:
+    """Latest position (by as_of_date) of each asset, joined with asset data.
+
+    `until` (ISO date, point-in-time mode) ignores positions dated after it.
+    """
+    if until is None:
+        return conn.execute(
+            """
+            SELECT a.ticker, a.name, a.asset_class, a.sector, p.*
+            FROM positions p
+            JOIN assets a ON a.id = p.asset_id
+            WHERE p.as_of_date = (SELECT MAX(as_of_date) FROM positions WHERE asset_id = p.asset_id)
+            ORDER BY a.asset_class, COALESCE(a.ticker, a.name)
+            """
+        ).fetchall()
     return conn.execute(
         """
         SELECT a.ticker, a.name, a.asset_class, a.sector, p.*
         FROM positions p
         JOIN assets a ON a.id = p.asset_id
-        WHERE p.as_of_date = (SELECT MAX(as_of_date) FROM positions WHERE asset_id = p.asset_id)
+        WHERE p.as_of_date = (SELECT MAX(as_of_date) FROM positions
+                              WHERE asset_id = p.asset_id AND as_of_date <= ?)
         ORDER BY a.asset_class, COALESCE(a.ticker, a.name)
-        """
+        """, (until,)
     ).fetchall()
 
 

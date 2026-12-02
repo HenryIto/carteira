@@ -1,0 +1,522 @@
+{
+ "plan": {
+  "decisions": [
+   [
+    "FIIP11",
+    false,
+    [
+     "score_below",
+     "blocking_alert"
+    ],
+    0,
+    8650,
+    false
+   ],
+   [
+    "FIIX11",
+    true,
+    [],
+    387000,
+    9675,
+    false
+   ],
+   [
+    "CDB Pre",
+    true,
+    [],
+    1000000,
+    null,
+    false
+   ],
+   [
+    "ACAO3",
+    true,
+    [],
+    402000,
+    3350,
+    false
+   ],
+   [
+    "BANC4",
+    false,
+    [
+     "not_rated"
+    ],
+    15000,
+    1500,
+    false
+   ],
+   [
+    "OUTR3",
+    true,
+    [],
+    0,
+    1825,
+    false
+   ]
+  ],
+  "lines": [
+   [
+    "OUTR3",
+    "stock",
+    "buy",
+    133,
+    242725,
+    6.995305164,
+    "[{\"code\": \"pick\", \"coverage\": 1.0, \"price_cents\": 1825, \"price_date\": \"2026-12-01\", \"run_id\": 1, \"score\": 6.995305164319248, \"weight_pct\": 51.3}]"
+   ],
+   [
+    null,
+    "fii",
+    "leftover",
+    null,
+    257217,
+    null,
+    "[]"
+   ],
+   [
+    null,
+    "stock",
+    "leftover",
+    null,
+    58,
+    null,
+    "[]"
+   ]
+  ],
+  "portfolio": 1804000,
+  "stale": []
+ },
+ "scores": [
+  {
+   "alerts": [],
+   "analyst": "stock",
+   "coverage": 1.0,
+   "criteria": [
+    {
+     "indicator_id": null,
+     "input_value": 10.0,
+     "name": "roe",
+     "score": 5.0,
+     "source_note": "lucro líquido 12m R$ 400,00 ÷ patrimônio líquido R$ 4.000,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 3.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 10.666666667,
+     "name": "net_margin",
+     "score": 6.666666667,
+     "source_note": "lucro líquido 12m R$ 400,00 ÷ receita 12m R$ 3.750,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 5.633802817,
+     "name": "revenue_growth",
+     "score": 5.633802817,
+     "source_note": "12m até 2026-09-30: R$ 3.750,00; 12m até 2025-09-30: R$ 3.550,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 60.0,
+     "name": "earnings_growth",
+     "score": 10.0,
+     "source_note": "12m até 2026-09-30: R$ 400,00; 12m até 2025-09-30: R$ 250,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 1.666666667,
+     "name": "net_debt_ebit",
+     "score": 7.777777778,
+     "source_note": "dívida líquida R$ 1.000,00 (dívida bruta R$ 2.000,00 - caixa R$ 1.000,00) ÷ EBIT 12m R$ 600,00; EBITDA indisponível na CVM (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 3.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 87.5,
+     "name": "earnings_consistency",
+     "score": 7.5,
+     "source_note": "7 de 8 trimestres com lucro líquido positivo até 2026-09-30 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "pe",
+     "score": null,
+     "source_note": "quantidade de ações indisponível nos dados da CVM carregados: critério ignorado",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "pb",
+     "score": null,
+     "source_note": "quantidade de ações indisponível nos dados da CVM carregados: critério ignorado",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    }
+   ],
+   "reason": null,
+   "set": "default",
+   "status": "rated",
+   "ticker": "OUTR3",
+   "total": 6.995305164
+  },
+  {
+   "alerts": [],
+   "analyst": "stock",
+   "coverage": 1.0,
+   "criteria": [
+    {
+     "indicator_id": null,
+     "input_value": 10.0,
+     "name": "roe",
+     "score": 5.0,
+     "source_note": "lucro líquido 12m R$ 400,00 ÷ patrimônio líquido R$ 4.000,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 3.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 8.791208791,
+     "name": "net_margin",
+     "score": 5.224006762,
+     "source_note": "lucro líquido 12m R$ 400,00 ÷ receita 12m R$ 4.550,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 4.597701149,
+     "name": "revenue_growth",
+     "score": 4.597701149,
+     "source_note": "12m até 2026-09-30: R$ 4.550,00; 12m até 2025-09-30: R$ 4.350,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 60.0,
+     "name": "earnings_growth",
+     "score": 10.0,
+     "source_note": "12m até 2026-09-30: R$ 400,00; 12m até 2025-09-30: R$ 250,00 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 1.666666667,
+     "name": "net_debt_ebit",
+     "score": 7.777777778,
+     "source_note": "dívida líquida R$ 1.000,00 (dívida bruta R$ 2.000,00 - caixa R$ 1.000,00) ÷ EBIT 12m R$ 600,00; EBITDA indisponível na CVM (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 3.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 87.5,
+     "name": "earnings_consistency",
+     "score": 7.5,
+     "source_note": "7 de 8 trimestres com lucro líquido positivo até 2026-09-30 (CVM ITR de 2026-09-30, arquivo f.zip)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "pe",
+     "score": null,
+     "source_note": "quantidade de ações indisponível nos dados da CVM carregados: critério ignorado",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "pb",
+     "score": null,
+     "source_note": "quantidade de ações indisponível nos dados da CVM carregados: critério ignorado",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    }
+   ],
+   "reason": null,
+   "set": "default",
+   "status": "rated",
+   "ticker": "ACAO3",
+   "total": 6.641196368
+  },
+  {
+   "alerts": [],
+   "analyst": "stock",
+   "coverage": 0.0,
+   "criteria": [],
+   "reason": "unsupported_sector",
+   "set": null,
+   "status": "not_rated",
+   "ticker": "BANC4",
+   "total": null
+  },
+  {
+   "alerts": [],
+   "analyst": "fii",
+   "coverage": 0.909090909,
+   "criteria": [
+    {
+     "indicator_id": 126,
+     "input_value": 3.2,
+     "name": "vacancy_financial",
+     "score": 9.833333333,
+     "source_note": "Vacância financeira 3,20 (indicador #126, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 3.0
+    },
+    {
+     "indicator_id": 127,
+     "input_value": 0.5,
+     "name": "delinquency",
+     "score": 9.0,
+     "source_note": "Inadimplência 0,50 (indicador #127, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": 125,
+     "input_value": 0.9675,
+     "name": "pvp",
+     "score": 7.75,
+     "source_note": "preço R$ 96,75 em 2026-12-01 (fonte test) ÷ Valor patrimonial por cota 100 (indicador #125, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": 123,
+     "input_value": 0.622651582,
+     "name": "dy_vs_cdi",
+     "score": 0.566289546,
+     "source_note": "dividendos 2025-11 a 2026-10 somam R$ 9,60; preço R$ 96,75 em 2026-12-01 (fonte test); DY 12m 9,92%; CDI 12m 15,94%; Dividendo por cota 0,80 (indicador #123, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": 123,
+     "input_value": 0.0,
+     "name": "dividend_trend",
+     "score": 7.5,
+     "source_note": "inclinação de 6 dividendos mensais (2026-05 a 2026-10); Dividendo por cota 0,80 (indicador #123, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 1.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "leverage",
+     "score": null,
+     "source_note": "",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "wale_years",
+     "score": null,
+     "source_note": "",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "property_count",
+     "score": null,
+     "source_note": "",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    }
+   ],
+   "reason": null,
+   "set": "brick",
+   "status": "rated",
+   "ticker": "FIIX11",
+   "total": 7.163257909
+  },
+  {
+   "alerts": [
+    [
+     "dividend_falling",
+     "dividendo em queda há 21 meses seguidos"
+    ],
+    [
+     "delinquency_high",
+     "inadimplência de 4,00% acima do limite de 3,00%"
+    ]
+   ],
+   "analyst": "fii",
+   "coverage": 0.9,
+   "criteria": [
+    {
+     "indicator_id": 128,
+     "input_value": 0.910526316,
+     "name": "pvp",
+     "score": 9.649122807,
+     "source_note": "preço R$ 86,50 em 2026-12-01 (fonte test) ÷ Valor patrimonial por cota 95 (indicador #128, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": 124,
+     "input_value": 0.735608407,
+     "name": "dy_vs_cdi",
+     "score": 3.390210173,
+     "source_note": "dividendos 2025-11 a 2026-10 somam R$ 10,14; preço R$ 86,50 em 2026-12-01 (fonte test); DY 12m 11,72%; CDI 12m 15,94%; Dividendo por cota 0,79 (indicador #124, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 3.0
+    },
+    {
+     "indicator_id": 129,
+     "input_value": 4.0,
+     "name": "delinquency",
+     "score": 2.0,
+     "source_note": "Inadimplência 4 (indicador #129, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 3.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": null,
+     "name": "leverage",
+     "score": null,
+     "source_note": "",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    },
+    {
+     "indicator_id": 124,
+     "input_value": -1.226993865,
+     "name": "dividend_trend",
+     "score": 4.432515337,
+     "source_note": "inclinação de 6 dividendos mensais (2026-05 a 2026-10); Dividendo por cota 0,79 (indicador #124, ref. 2026-10)",
+     "source_page": 3,
+     "stale": 0,
+     "weight": 1.0
+    }
+   ],
+   "reason": null,
+   "set": "paper",
+   "status": "rated",
+   "ticker": "FIIP11",
+   "total": 4.433487941
+  },
+  {
+   "alerts": [],
+   "analyst": "fixed_income",
+   "coverage": 1.0,
+   "criteria": [
+    {
+     "indicator_id": null,
+     "input_value": 2.0,
+     "name": "benchmark_spread",
+     "score": 10.0,
+     "source_note": "taxa da posição 13,00% contra Tesouro Prefixado 2029 venc. 2029-01-01, taxa de compra 11,00% em 2026-12-01 (tabela treasury_bonds)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 4.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 100.0,
+     "name": "rate_percentile",
+     "score": 10.0,
+     "source_note": "taxa 13,00% contra 1066 cotações de Tesouro Prefixado 2029 2029-01-01 desde 2021-12-03: percentil 100 (tabela treasury_bonds)",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 1.0,
+     "name": "liquidity",
+     "score": 10.0,
+     "source_note": "liquidez diária; informado manualmente na posição de 2026-11-30",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 0.0,
+     "name": "maturity_fit",
+     "score": 10.0,
+     "source_note": "vencimento 2029-03-01 (em 2,2 anos); faixa preferida de 1,0 a 5,0 anos",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 8.5,
+     "name": "credit_rating",
+     "score": 7.857142857,
+     "source_note": "rating AA; informado manualmente na posição de 2026-11-30",
+     "source_page": null,
+     "stale": 0,
+     "weight": 2.0
+    },
+    {
+     "indicator_id": null,
+     "input_value": 1.0,
+     "name": "fgc",
+     "score": 10.0,
+     "source_note": "coberto pelo FGC: sim; informado manualmente na posição de 2026-11-30",
+     "source_page": null,
+     "stale": 0,
+     "weight": 1.0
+    }
+   ],
+   "reason": null,
+   "set": "pre",
+   "status": "rated",
+   "ticker": "CDB Pre",
+   "total": 9.571428571
+  }
+ ]
+}
