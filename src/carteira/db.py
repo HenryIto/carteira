@@ -194,6 +194,59 @@ CREATE TABLE IF NOT EXISTS universe_ticker (
     source_rows TEXT NOT NULL
 );
 
+-- Market ranking of the universe (candidate search, step 3). NEVER mixed with analysis_* (asset scores):
+-- universe assets are not in `assets`. Every run is kept and carries the config hash (analyst + candidates).
+CREATE TABLE IF NOT EXISTS universe_prices (
+    ticker TEXT NOT NULL,
+    date TEXT NOT NULL,
+    close_cents INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (ticker, date)
+);
+
+CREATE TABLE IF NOT EXISTS universe_rank_runs (
+    id INTEGER PRIMARY KEY,
+    run_at TEXT NOT NULL,
+    asset_class TEXT NOT NULL,
+    config_hash TEXT NOT NULL,           -- sha256 of analyst config hash + candidates.toml
+    universe_reference TEXT,             -- newest CVM report used
+    ranked INTEGER NOT NULL,             -- assets that passed the filters
+    excluded TEXT NOT NULL,              -- JSON {reason: count}
+    price_failures TEXT NOT NULL         -- JSON [pt-BR message, ...]
+);
+
+CREATE TABLE IF NOT EXISTS universe_rank_scores (
+    id INTEGER PRIMARY KEY,
+    run_id INTEGER NOT NULL REFERENCES universe_rank_runs (id),
+    ticker TEXT NOT NULL,
+    cnpj TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT,                           -- FII type (brick / paper / fof / hybrid / unknown)
+    criteria_set TEXT,                   -- NULL: no criteria set for the type
+    net_worth_cents INTEGER,
+    pre_score REAL,                      -- criteria that need no price
+    shortlisted INTEGER NOT NULL,        -- 1: price fetched and fully scored
+    total_score REAL,                    -- NULL when not rated or not shortlisted
+    coverage REAL NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('rated', 'not_rated', 'no_criteria_set', 'pre_only')),
+    price_cents INTEGER,
+    price_date TEXT,
+    price_source TEXT
+);
+
+CREATE TABLE IF NOT EXISTS universe_rank_criteria (
+    id INTEGER PRIMARY KEY,
+    score_id INTEGER NOT NULL REFERENCES universe_rank_scores (id),
+    name TEXT NOT NULL,
+    input_name TEXT NOT NULL,
+    input_value REAL,
+    score REAL,
+    weight REAL NOT NULL,
+    source_note TEXT NOT NULL,
+    stale INTEGER NOT NULL DEFAULT 0
+);
+
 -- DFP (annual) / ITR (quarterly). Income lines are accumulated from period_start
 -- (fiscal-year start) to reference_date; balance lines are at reference_date.
 -- NULL means the line is absent in that company's statements (e.g. debt at banks).

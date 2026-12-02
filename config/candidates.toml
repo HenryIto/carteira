@@ -14,3 +14,21 @@ max_group_pct_of_class = 50.0    # one sector (stocks/FIIs), issuer or index (fi
 # properties = brick (tijolo), CRI/LCI/debentures = paper (papel), other FIIs = fund of funds.
 # A fund is of a type when that share is at least this fraction; otherwise it is hybrid.
 fii_type_min_share = 0.6
+
+[universe_filters]
+# Market ranking (Carteira > Candidatos > "Ranking do mercado", `carteira rank`): which FIIs of the CVM
+# universe are ranked. Listed funds with a ticker only. Counts of excluded funds are always shown.
+target_public = ["INVESTIDORES EM GERAL"]   # Publico_Alvo values accepted (CVM monthly report)
+include_exclusive = false        # exclusive funds (one holder group) are out
+max_report_age_months = 3        # last monthly report at most this many months older than the newest in the universe
+min_net_worth_brl = 200000000    # minimum net worth (Patrimonio_Liquido), in reais
+min_holders = 2000               # minimum number of holders (Total_Numero_Cotistas)
+include_fiagro = false           # FIAGRO funds that report as FIIs (other tax rules): out by default
+fiagro_name_keywords = ["FIAGRO"]  # a fund whose name contains one of these is a FIAGRO ("AGRO" alone hits e.g. ZAGROS)
+
+[universe_rank]
+# Universe assets are scored with the SAME analysts, criteria and weights (config/analysts/), but only inputs
+# available without management-report PDFs exist (FIIs: no vacancy, delinquency, WALE), so coverage is lower.
+min_coverage = 0.5               # replaces the analyst's min_coverage for the universe only; coverage is always shown
+shortlist_per_class = 20         # prices are fetched (Yahoo Finance) only for this many assets per class,
+                                 # chosen by the score of the criteria that need no price
