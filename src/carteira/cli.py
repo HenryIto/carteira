@@ -10,6 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from . import collectors, db, importer, inbox, messages
+from .extractors import runner
 
 
 def _pct(part: int, total: int) -> Decimal:
@@ -238,6 +239,35 @@ def cmd_documents(args: argparse.Namespace, conn) -> int:
     return 0
 
 
+def cmd_extract(args: argparse.Namespace, conn) -> int:
+    summary = runner.run_pending(conn)
+    total = summary.extracted + len(summary.failed)
+    if total == 0:
+        print(messages.EXTRACT_NONE)
+        return 0
+    print(messages.EXTRACT_SUMMARY.format(total=total, extracted=summary.extracted,
+                                          failed=len(summary.failed)))
+    for name, reason in summary.failed:
+        print(messages.EXTRACT_FAIL_LINE.format(name=name, reason=reason))
+    return 1 if summary.failed else 0
+
+
+def cmd_indicators(args: argparse.Namespace, conn) -> int:
+    rows = runner.latest_indicators(conn, args.ticker)
+    if not rows:
+        print(messages.INDICATORS_NONE.format(ticker=args.ticker))
+        return 0
+    print(messages.INDICATORS_TITLE.format(
+        ticker=args.ticker, reference=rows[0]["reference_month"] or messages.STATUS_NOT_APPLICABLE))
+    print("\n".join(_table(
+        [messages.HDR_INDICATOR, messages.HDR_VALUE_COL, messages.HDR_PAGE, messages.HDR_SNIPPET],
+        [[messages.INDICATOR_LABELS.get(r["name"], r["name"]),
+          messages.format_indicator(r["value"], r["unit"]),
+          str(r["source_page"]) if r["source_page"] else messages.STATUS_NOT_APPLICABLE,
+          r["source_snippet"] or messages.STATUS_NOT_APPLICABLE] for r in rows])))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     allowed = ", ".join(db.ASSET_CLASSES)
     parser = argparse.ArgumentParser(prog="carteira", description=messages.CLI_DESCRIPTION)
@@ -277,6 +307,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help=messages.CLI_HELP_STATUS_FILTER.format(
                             allowed="|".join(messages.DOC_STATUS_LABELS)))
     p_docs.set_defaults(func=cmd_documents)
+    sub.add_parser("extract", help=messages.CLI_HELP_EXTRACT).set_defaults(func=cmd_extract)
+    p_ind = sub.add_parser("indicators", help=messages.CLI_HELP_INDICATORS)
+    p_ind.add_argument("ticker", help=messages.CLI_HELP_TICKER)
+    p_ind.set_defaults(func=cmd_indicators)
     return parser
 
 

@@ -146,6 +146,34 @@ DOC_STATUS_LABELS = {
     "pending_extraction": "pendente de extração",
     "needs_review": "revisão necessária",
     "duplicate": "duplicado",
+    "extracted": "extraído",
+    "extraction_failed": "falha na extração",
+}
+
+# --- extract / indicators ----------------------------------------------------
+CLI_HELP_EXTRACT = "extrai indicadores dos documentos pendentes de extração"
+CLI_HELP_INDICATORS = "mostra os indicadores mais recentes de um ativo, com a página de origem"
+EXTRACT_REASON_NO_EXTRACTOR = "nenhum extrator cadastrado para este gestor/ativo"
+EXTRACT_REASON_LAYOUT = "layout do PDF não reconhecido pelo extrator '{extractor}'"
+EXTRACT_NONE = "Nenhum documento pendente de extração."
+EXTRACT_SUMMARY = "{total} documento(s) processado(s): {extracted} extraído(s), {failed} com falha."
+EXTRACT_FAIL_LINE = "  {name}: {reason}"
+INDICATORS_NONE = "Nenhum indicador extraído para {ticker}. Rode 'extract'."
+INDICATORS_TITLE = "Indicadores de {ticker} (referência {reference})"
+HDR_INDICATOR = "Indicador"
+HDR_VALUE_COL = "Valor"
+HDR_PAGE = "Página"
+HDR_SNIPPET = "Trecho de origem"
+INDICATOR_NOT_FOUND = "não encontrado"
+INDICATOR_LABELS = {
+    "vacancy_financial": "Vacância financeira",
+    "vacancy_physical": "Vacância física",
+    "delinquency": "Inadimplência",
+    "dividend_per_share": "Dividendo por cota",
+    "nav_per_share": "Valor patrimonial por cota",
+    "property_count": "Número de imóveis",
+    "leverage": "Alavancagem",
+    "wale_years": "Prazo médio remanescente (WAULT)",
 }
 
 
@@ -161,6 +189,19 @@ def format_decimal(value: Decimal | float | int, places: int = 2) -> str:
     """Format a number with a decimal comma and thousands dots."""
     text = f"{Decimal(str(value)):,.{places}f}"
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def format_indicator(value: float | None, unit: str | None) -> str:
+    """Indicator value with its unit; None -> 'não encontrado'."""
+    if value is None:
+        return INDICATOR_NOT_FOUND
+    if unit == "BRL":
+        return f"R$ {format_decimal(value)}"
+    if unit == "%":
+        return f"{format_decimal(value)}%"
+    if unit == "years":
+        return f"{format_decimal(value)} anos"
+    return format_decimal(value, 0) if float(value).is_integer() else format_decimal(value)
 
 
 def format_quantity(value: float) -> str:

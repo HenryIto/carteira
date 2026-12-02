@@ -16,6 +16,29 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_FILE = PROJECT_ROOT / "config" / "carteira.json"
 DEFAULT_DB_PATH = "data/carteira.db"
 
+# documents is also rebuilt by _migrate (SQLite cannot alter a CHECK), hence the template.
+DOCUMENTS_TABLE = """
+CREATE TABLE __NAME__ (
+    id INTEGER PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    original_filename TEXT NOT NULL,
+    asset_id INTEGER REFERENCES assets (id),
+    manager TEXT,
+    doc_type TEXT,
+    reference_month TEXT,                -- YYYY-MM
+    status TEXT NOT NULL
+        CHECK (status IN ('pending_extraction', 'needs_review', 'duplicate',
+                          'extracted', 'extraction_failed')),
+    reason TEXT,                         -- why it needs review / why extraction failed
+    stored_path TEXT NOT NULL,           -- relative to the data folder, '/' separators
+    first_seen_at TEXT NOT NULL
+)
+"""
+DOCUMENTS_INDEX = """
+CREATE UNIQUE INDEX IF NOT EXISTS idx_documents_sha256
+    ON documents (sha256) WHERE status != 'duplicate'
+"""
+
 # target_pct is stored in hundredths of a percent (2550 == 25.50%) to avoid floats.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS assets (
@@ -125,23 +148,26 @@ CREATE TABLE IF NOT EXISTS company_statements (
 
 -- PDF inbox. A duplicate gets its own row (status 'duplicate') pointing at the file kept in
 -- processed/duplicates/; only non-duplicate rows are unique per hash.
-CREATE TABLE IF NOT EXISTS documents (
+__DOCUMENTS__;
+__DOCUMENTS_INDEX__;
+
+-- Indicators extracted from documents. value NULL = looked for and not found.
+CREATE TABLE IF NOT EXISTS indicators (
     id INTEGER PRIMARY KEY,
-    sha256 TEXT NOT NULL,
-    original_filename TEXT NOT NULL,
-    asset_id INTEGER REFERENCES assets (id),
-    manager TEXT,
-    doc_type TEXT,
+    asset_id INTEGER NOT NULL REFERENCES assets (id),
+    document_id INTEGER NOT NULL REFERENCES documents (id),
     reference_month TEXT,                -- YYYY-MM
-    status TEXT NOT NULL
-        CHECK (status IN ('pending_extraction', 'needs_review', 'duplicate')),
-    reason TEXT,                         -- why it needs review
-    stored_path TEXT NOT NULL,           -- relative to the data folder, '/' separators
-    first_seen_at TEXT NOT NULL
+    name TEXT NOT NULL,
+    value REAL,
+    unit TEXT,
+    source_page INTEGER,                 -- 1-based PDF page
+    source_snippet TEXT,                 -- short text around the number
+    extracted_at TEXT NOT NULL,
+    UNIQUE (document_id, name)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_documents_sha256
-    ON documents (sha256) WHERE status != 'duplicate';
 """
+SCHEMA = (SCHEMA.replace("__DOCUMENTS__", DOCUMENTS_TABLE.replace("__NAME__", "IF NOT EXISTS documents"))
+          .replace("__DOCUMENTS_INDEX__", DOCUMENTS_INDEX))
 
 
 class TargetError(ValueError):
@@ -181,6 +207,25 @@ def _migrate(conn: sqlite3.Connection) -> None:
         if column not in have:
             conn.execute(f"ALTER TABLE assets ADD COLUMN {column} TEXT")
     conn.commit()
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'documents'").fetchone()["sql"]
+    if "extraction_failed" not in sql:
+        _rebuild_documents(conn)
+
+
+def _rebuild_documents(conn: sqlite3.Connection) -> None:
+    """Copy documents into a table whose status CHECK allows the extraction statuses."""
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with conn:
+            conn.execute(DOCUMENTS_TABLE.replace("__NAME__", "documents_new"))
+            conn.execute("INSERT INTO documents_new SELECT id, sha256, original_filename, asset_id, "
+                         "manager, doc_type, reference_month, status, reason, stored_path, "
+                         "first_seen_at FROM documents")
+            conn.execute("DROP TABLE documents")
+            conn.execute("ALTER TABLE documents_new RENAME TO documents")
+            conn.execute(DOCUMENTS_INDEX)
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def normalize_cnpj(text: str) -> str:
