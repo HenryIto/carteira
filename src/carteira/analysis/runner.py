@@ -6,26 +6,38 @@ import sqlite3
 from datetime import date, datetime
 
 from .. import messages
-from . import alerts as alerts_mod
 from .config import Analyst
-from .inputs import build_inputs
+from .registry import SPECS
 from .scoring import score_asset
 
 
-def fii_assets(conn: sqlite3.Connection, ticker: str | None = None) -> list[sqlite3.Row]:
-    sql = "SELECT * FROM assets WHERE asset_class = 'fii' AND ticker IS NOT NULL"
-    params: tuple = ()
-    if ticker:
-        sql += " AND ticker = ?"
-        params = (ticker,)
-    return conn.execute(sql + " ORDER BY ticker", params).fetchall()
+def find_asset(conn: sqlite3.Connection, key: str) -> sqlite3.Row | None:
+    """Asset by ticker, else by name, else by numeric id (fixed income has no ticker)."""
+    row = conn.execute("SELECT * FROM assets WHERE ticker = ?", (key,)).fetchone()
+    if row is None:
+        row = conn.execute("SELECT * FROM assets WHERE name = ?", (key,)).fetchone()
+    if row is None and key.isdigit():
+        row = conn.execute("SELECT * FROM assets WHERE id = ?", (int(key),)).fetchone()
+    return row
+
+
+def class_assets(conn: sqlite3.Connection, asset_class: str, key: str | None = None) -> list[sqlite3.Row]:
+    rows = conn.execute("SELECT * FROM assets WHERE asset_class = ? ORDER BY COALESCE(ticker, name)",
+                        (asset_class,)).fetchall()
+    if key is None:
+        return rows
+    wanted = find_asset(conn, key)
+    return [r for r in rows if wanted is not None and r["id"] == wanted["id"]]
 
 
 def analyze(conn: sqlite3.Connection, analyst: Analyst, ticker: str | None = None,
             today: date | None = None) -> tuple[int, list[int]]:
-    """Score the FIIs (or one asset) and store the run. Returns (run_id, score ids)."""
+    """Score the assets of the analyst's class (or one asset) and store the run.
+
+    `ticker` may be a ticker, a name or an asset id. Returns (run_id, score ids).
+    """
     today = today or date.today()
-    assets = fii_assets(conn, ticker)
+    assets = class_assets(conn, SPECS[analyst.name].asset_class, ticker)
     with conn:
         run_id = conn.execute("INSERT INTO analysis_runs (run_at, config_hash) VALUES (?, ?)",
                               (datetime.now().isoformat(timespec="seconds"),
@@ -35,8 +47,15 @@ def analyze(conn: sqlite3.Connection, analyst: Analyst, ticker: str | None = Non
 
 
 def _analyze_asset(conn, analyst: Analyst, run_id: int, asset: sqlite3.Row, today: date) -> int:
-    set_name = analyst.criteria_set_for(asset["sector"])
-    inputs = build_inputs(conn, asset, analyst.settings, today)
+    spec = SPECS[analyst.name]
+    if analyst.is_unsupported_sector(asset["sector"]):
+        # Never scored: the criteria do not fit this sector (e.g. banks, insurers).
+        return conn.execute(
+            "INSERT INTO analysis_scores (run_id, asset_id, analyst, criteria_set, total_score, "
+            "coverage, status, reason) VALUES (?, ?, ?, NULL, NULL, 0, 'not_rated', "
+            "'unsupported_sector')", (run_id, asset["id"], analyst.name)).lastrowid
+    inputs = spec.build_inputs(conn, asset, analyst.settings, today)
+    set_name = analyst.criteria_set_for(spec.set_key(asset, inputs))
     if set_name is None:
         cur = conn.execute(
             "INSERT INTO analysis_scores (run_id, asset_id, analyst, criteria_set, total_score, "
@@ -55,7 +74,7 @@ def _analyze_asset(conn, analyst: Analyst, run_id: int, asset: sqlite3.Row, toda
             "indicator_id, source_page, source_note, stale) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (score_id, r.criterion.name, r.criterion.input, r.value, r.score, r.criterion.weight,
              r.indicator_id, r.source_page, r.note, int(r.stale)))
-    for alert in alerts_mod.evaluate(inputs, analyst.alerts):
+    for alert in spec.evaluate(inputs, analyst.alerts):
         conn.execute("INSERT INTO analysis_alerts (score_id, code, message) VALUES (?, ?, ?)",
                      (score_id, alert.code, messages.format_alert(alert.code, alert.params)))
     return score_id
@@ -64,8 +83,8 @@ def _analyze_asset(conn, analyst: Analyst, run_id: int, asset: sqlite3.Row, toda
 def run_scores(conn: sqlite3.Connection, run_id: int) -> list[sqlite3.Row]:
     """Scores of a run with ticker/sector, ranked: best total first, unrated last."""
     return conn.execute(
-        "SELECT s.*, a.ticker, a.sector FROM analysis_scores s JOIN assets a ON a.id = s.asset_id "
-        "WHERE s.run_id = ? ORDER BY s.total_score IS NULL, s.total_score DESC, a.ticker",
+        "SELECT s.*, COALESCE(a.ticker, a.name) AS ticker, a.sector FROM analysis_scores s JOIN assets a ON a.id = s.asset_id "
+        "WHERE s.run_id = ? ORDER BY s.total_score IS NULL, s.total_score DESC, COALESCE(a.ticker, a.name)",
         (run_id,)).fetchall()
 
 
@@ -74,11 +93,16 @@ def alerts_of(conn: sqlite3.Connection, score_id: int) -> list[sqlite3.Row]:
                         (score_id,)).fetchall()
 
 
-def latest_score(conn: sqlite3.Connection, ticker: str) -> sqlite3.Row | None:
+def latest_score(conn: sqlite3.Connection, key: str) -> sqlite3.Row | None:
+    """Latest score of an asset given by ticker, name or id."""
+    asset = find_asset(conn, key)
+    if asset is None:
+        return None
     return conn.execute(
-        "SELECT s.*, a.ticker, a.sector, r.run_at, r.config_hash FROM analysis_scores s "
-        "JOIN assets a ON a.id = s.asset_id JOIN analysis_runs r ON r.id = s.run_id "
-        "WHERE a.ticker = ? ORDER BY s.run_id DESC LIMIT 1", (ticker,)).fetchone()
+        "SELECT s.*, COALESCE(a.ticker, a.name) AS ticker, a.sector, r.run_at, r.config_hash "
+        "FROM analysis_scores s JOIN assets a ON a.id = s.asset_id "
+        "JOIN analysis_runs r ON r.id = s.run_id "
+        "WHERE a.id = ? ORDER BY s.run_id DESC LIMIT 1", (asset["id"],)).fetchone()
 
 
 def criteria_of(conn: sqlite3.Connection, score_id: int) -> list[sqlite3.Row]:

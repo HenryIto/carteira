@@ -20,6 +20,7 @@ class AssetInputs:
     values: dict[str, InputValue] = field(default_factory=dict)
     series: dict[str, dict[str, float]] = field(default_factory=dict)   # name -> {YYYY-MM: value}
     stale: list[tuple[str, str]] = field(default_factory=list)          # (input name, reference)
+    extra: dict = field(default_factory=dict)                           # analyst-specific facts for alerts
 
 
 def _is_stale(reference_month: str, today: date, max_age_days: int) -> bool:

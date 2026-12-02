@@ -254,13 +254,18 @@ REVIEW_SET = "Indicador {id} corrigido para {value} e aprovado (valor extraído 
 
 
 # --- Analysis (scores, alerts, analyze / explain) ----------------------------
-CLI_HELP_ANALYZE = "pontua os FIIs (ou um ativo) com as regras locais e mostra o ranking"
-CLI_HELP_ANALYZE_TICKER = "ticker de um único ativo (padrão: todos os FIIs)"
+CLI_HELP_ANALYZE = "pontua ações, FIIs e renda fixa (ou um ativo) com as regras locais e mostra um ranking por classe"
+CLI_HELP_ANALYZE_TICKER = "ticker, nome ou id de um único ativo (padrão: todos)"
 CLI_HELP_EXPLAIN = "mostra cada critério, valor, nota, peso, fonte e alertas da última análise"
-CLI_HELP_EXPLAIN_TICKER = "ticker do ativo"
+CLI_HELP_EXPLAIN_TICKER = "ticker, nome ou id do ativo"
 ANALYSIS_CONFIG_ERROR = "Configuração do analista inválida: {detail}"
-ANALYZE_NONE = "Nenhum FII encontrado para analisar."
-ANALYZE_TITLE = "Ranking de FIIs (análise #{run}, {count} ativo(s))"
+ANALYZE_NONE = "Nenhum ativo encontrado para analisar."
+ANALYZE_CLASS_NAMES = {"stock": "Ações", "fii": "FIIs", "fixed_income": "Renda fixa"}
+ANALYZE_TITLE = "Ranking de {class_name} (análise #{run}, {count} ativo(s))"
+ANALYZE_CLASS_EMPTY = "{class_name}: nenhum ativo cadastrado."
+ANALYZE_FUNDS_TITLE = "Fundos ({count} ativo(s))"
+NOT_RATED_UNSUPPORTED_CLASS = "não avaliado: tipo ainda não suportado"
+NOT_RATED_UNSUPPORTED_SECTOR = "não avaliado: setor ainda não suportado"
 ANALYZE_PLACEHOLDER = ("Aviso: pesos e limiares são provisórios e ainda não foram calibrados por backtest.")
 HDR_RANK = "#"
 HDR_SECTOR = "Setor"
@@ -277,6 +282,7 @@ SCORE_STATUS_LABELS = {
     "not_rated": "sem nota (dados insuficientes)",
     "no_criteria_set": "sem critérios para o setor",
 }
+REASON_LABELS = {"unsupported_sector": NOT_RATED_UNSUPPORTED_SECTOR}
 EXPLAIN_NONE = "Nenhuma análise encontrada para {ticker}. Rode 'analyze {ticker}'."
 EXPLAIN_TITLE = "{ticker} - análise #{run} de {run_at} (critérios: {criteria_set}, config {config_hash})"
 EXPLAIN_TOTAL = "Nota: {score} | Cobertura: {coverage} | Situação: {status}"
@@ -293,7 +299,42 @@ CRITERION_LABELS = {
     "pvp": "P/VP (preço ÷ valor patrimonial)",
     "dy_vs_cdi": "Dividend yield 12m ÷ CDI 12m",
     "dividend_trend": "Tendência do dividendo (% ao mês)",
+    "roe": "ROE 12m (%)",
+    "net_margin": "Margem líquida 12m (%)",
+    "revenue_growth": "Crescimento da receita 12m (%)",
+    "earnings_growth": "Crescimento do lucro 12m (%)",
+    "net_debt_ebit": "Dívida líquida / EBIT 12m (x)",
+    "earnings_consistency": "Trimestres com lucro positivo (%)",
+    "pe": "P/L (preço ÷ lucro por ação)",
+    "pb": "P/VP da ação (preço ÷ patrimônio por ação)",
+    "benchmark_spread": "Taxa contra a referência (p.p.)",
+    "rate_percentile": "Percentil histórico da taxa (0-100)",
+    "liquidity": "Liquidez",
+    "maturity_fit": "Distância da faixa de prazo preferida (anos)",
+    "credit_rating": "Rating de crédito (escala numérica)",
+    "fgc": "Coberto pelo FGC (1 = sim)",
 }
+YES = "sim"
+NO = "não"
+LIQUIDITY_LABELS = {"daily": "diária", "at_maturity": "no vencimento"}
+NOTE_STMT_SOURCE = "CVM {type} de {ref}, arquivo {file}"
+NOTE_ROE = "lucro líquido 12m {ni} ÷ patrimônio líquido {equity} ({source})"
+NOTE_MARGIN = "lucro líquido 12m {ni} ÷ receita 12m {revenue} ({source})"
+NOTE_GROWTH = "12m até {end}: {now}; 12m até {end_before}: {before} ({source})"
+NOTE_LEVERAGE = ("dívida líquida {net_debt} (dívida bruta {gross} - caixa {cash}) ÷ EBIT 12m {ebit}; "
+                 "EBITDA indisponível na CVM ({source})")
+NOTE_CONSISTENCY = "{positive} de {total} trimestres com lucro líquido positivo até {end} ({source})"
+NOTE_NO_SHARES = "quantidade de ações indisponível nos dados da CVM carregados: critério ignorado"
+NOTE_MATURITY = "vencimento {date} (em {years} anos); faixa preferida de {lo} a {hi} anos"
+NOTE_MANUAL = "informado manualmente na posição de {asof}"
+NOTE_LIQUIDITY = "liquidez {value}; {manual}"
+NOTE_FGC = "coberto pelo FGC: {value}; {manual}"
+NOTE_RATING = "rating {value}; {manual}"
+NOTE_SPREAD_CDI = "{rate}% do CDI contra a referência configurada de {ref}% do CDI"
+NOTE_BOND = "{bond} venc. {maturity}, taxa de compra {rate}% em {date} (tabela treasury_bonds)"
+NOTE_SPREAD_TREASURY = "taxa da posição {rate}% contra {bond}"
+NOTE_PERCENTILE = ("taxa {rate}% contra {count} cotações de {bond} desde {since}: "
+                   "percentil {pct} (tabela treasury_bonds)")
 NOTE_INDICATOR = "{label} {value} (indicador #{id}, ref. {reference})"
 NOTE_PRICE = "preço {price} em {date} (fonte {source})"
 NOTE_PVP = "{price} ÷ {nav}"
@@ -306,6 +347,9 @@ ALERT_TEXTS = {
     "delinquency_high": "inadimplência de {value}% acima do limite de {limit}%",
     "pvp_high": "P/VP de {value} acima do teto de {limit}",
     "stale_data": "desatualizado: {items}",
+    "issuer_concentration": "exposição de {exposure} ao emissor {issuer} acima do limite de {limit}",
+    "maturity_soon": "vence em {days} dias: decidir a reaplicação",
+    "rate_below_benchmark": "taxa {spread} p.p. abaixo da referência",
 }
 ALERT_SHORT = {
     "dividend_falling": "dividendo caindo",
@@ -313,9 +357,29 @@ ALERT_SHORT = {
     "delinquency_high": "inadimplência alta",
     "pvp_high": "P/VP alto",
     "stale_data": "desatualizado",
+    "issuer_concentration": "emissor concentrado",
+    "maturity_soon": "vence em breve",
+    "rate_below_benchmark": "taxa abaixo da referência",
 }
 
 
 def format_alert(code: str, params: dict) -> str:
     fmt = {k: (format_decimal(v) if isinstance(v, float) else v) for k, v in params.items()}
+    if code == "issuer_concentration":
+        fmt["exposure"], fmt["limit"] = format_brl(params["exposure"]), format_brl(params["limit"])
+    if code == "rate_below_benchmark":
+        fmt["spread"] = format_decimal(abs(params["spread"]))
     return ALERT_TEXTS[code].format(**fmt)
+
+
+# --- Fixed income manual fields (set-fi) --------------------------------------
+CLI_HELP_SET_FI = "informa rating, cobertura do FGC e liquidez de um ativo de renda fixa"
+CLI_HELP_SET_FI_ASSET = "nome ou id do ativo de renda fixa"
+CLI_HELP_RATING = "rating de crédito (ex.: AAA, AA+)"
+CLI_HELP_FGC = "coberto pelo FGC: sim ou nao"
+CLI_HELP_LIQUIDITY = "liquidez: daily (diária) ou at_maturity (no vencimento)"
+SET_FI_NOT_FOUND = "Ativo de renda fixa '{key}' não encontrado."
+SET_FI_NOTHING = "Nada a alterar: informe --rating, --fgc e/ou --liquidity."
+SET_FI_BAD_FGC = "Valor inválido para --fgc: use sim ou nao."
+SET_FI_NO_POSITION = "O ativo '{key}' não tem posição importada."
+SET_FI_DONE = "Campos de renda fixa de '{name}' atualizados."

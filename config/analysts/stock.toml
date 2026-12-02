@@ -1,0 +1,82 @@
+# Stock analyst: criteria, weights and thresholds (CVM DFP/ITR fundamentals only).
+#
+# !! ALL THRESHOLDS AND WEIGHTS BELOW ARE PLACEHOLDERS !!
+# They are starting points chosen by hand and must be calibrated by backtest before the score
+# is trusted. Edit values here only; the code never hardcodes them.
+#
+# Ratios use trailing 12 months (TTM) built from quarters (DFP + ITR - prior-year ITR).
+# Leverage uses EBIT (CVM 3.05) because CVM files carry no D&A, hence no EBITDA.
+# Valuation (pe, pb) needs the share count, which the loaded CVM files do not have: those inputs
+# stay unavailable and the criteria are non_blocking (they do not lower coverage).
+#
+# Criterion fields: input, direction (higher_is_better | lower_is_better), worst / best (score 0 / 10,
+# linear in between), weight, non_blocking (optional).
+
+default_set = "default"        # every non-financial sector uses this set
+
+# Financial-sector companies are NOT supported yet (normalized sector containing any of these
+# words is shown as "not rated: sector not supported yet").
+unsupported_sector_keywords = ["banco", "segur", "financ", "previd", "capitalizacao", "intermediar"]
+
+[settings]
+min_coverage = 0.60          # below this share of total weight with data -> "not rated"
+max_age_days = 150           # latest statement older than this (from its reference date) = stale
+consistency_quarters = 8     # quarters examined for the earnings consistency criterion
+
+[criteria.default.roe]       # TTM net income / equity at the last statement, in %
+input = "roe"
+direction = "higher_is_better"
+best = 15.0
+worst = 5.0
+weight = 3
+
+[criteria.default.net_margin]  # TTM net income / TTM revenue, in %
+input = "net_margin"
+direction = "higher_is_better"
+best = 15.0
+worst = 2.0
+weight = 2
+
+[criteria.default.revenue_growth]  # TTM revenue vs TTM one year earlier, in %
+input = "revenue_growth"
+direction = "higher_is_better"
+best = 10.0
+worst = 0.0
+weight = 2
+
+[criteria.default.earnings_growth]  # TTM net income vs TTM one year earlier (positive base only), in %
+input = "earnings_growth"
+direction = "higher_is_better"
+best = 15.0
+worst = 0.0
+weight = 2
+
+[criteria.default.net_debt_ebit]  # (gross debt - cash) / TTM EBIT, in x (EBIT <= 0 -> no data)
+input = "net_debt_ebit"
+direction = "lower_is_better"
+best = 1.0
+worst = 4.0
+weight = 3
+
+[criteria.default.earnings_consistency]  # % of the last quarters with positive net income
+input = "earnings_consistency"
+direction = "higher_is_better"
+best = 100.0
+worst = 50.0
+weight = 2
+
+[criteria.default.pe]        # needs share count (unavailable) -> skipped
+input = "pe"
+direction = "lower_is_better"
+best = 8.0
+worst = 20.0
+weight = 2
+non_blocking = true
+
+[criteria.default.pb]        # needs share count (unavailable) -> skipped
+input = "pb"
+direction = "lower_is_better"
+best = 1.0
+worst = 3.0
+weight = 2
+non_blocking = true

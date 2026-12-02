@@ -42,3 +42,32 @@ def evaluate(inputs: AssetInputs, cfg: dict) -> list[Alert]:
         names = ", ".join(f"{name} ({ref})" for name, ref in inputs.stale)
         alerts.append(Alert("stale_data", {"items": names}))
     return alerts
+
+
+def _stale_alert(inputs: AssetInputs) -> list[Alert]:
+    if not inputs.stale:
+        return []
+    return [Alert("stale_data", {"items": ", ".join(f"{n} ({r})" for n, r in inputs.stale)})]
+
+
+def evaluate_stock(inputs: AssetInputs, cfg: dict) -> list[Alert]:
+    return _stale_alert(inputs)
+
+
+def evaluate_fixed_income(inputs: AssetInputs, cfg: dict) -> list[Alert]:
+    """cfg: issuer_limit_cents, maturity_alert_days, rate_below_benchmark_pp, exempt_issuers."""
+    alerts: list[Alert] = []
+    x = inputs.extra
+    exposure, issuer = x.get("issuer_exposure_cents"), x.get("issuer")
+    exempt = {" ".join(e.lower().split()) for e in cfg.get("exempt_issuers", [])}
+    if (exposure is not None and exposure > cfg["issuer_limit_cents"]
+            and " ".join((issuer or "").lower().split()) not in exempt):
+        alerts.append(Alert("issuer_concentration", {
+            "issuer": issuer, "exposure": exposure, "limit": cfg["issuer_limit_cents"]}))
+    days = x.get("days_to_maturity")
+    if days is not None and 0 <= days <= cfg["maturity_alert_days"]:
+        alerts.append(Alert("maturity_soon", {"days": days}))
+    spread = x.get("spread")
+    if spread is not None and spread < cfg["rate_below_benchmark_pp"]:
+        alerts.append(Alert("rate_below_benchmark", {"spread": spread}))
+    return alerts + _stale_alert(inputs)

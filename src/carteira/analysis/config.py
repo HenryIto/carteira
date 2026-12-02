@@ -16,6 +16,16 @@ SETTINGS_KEYS = ("min_coverage", "max_age_days", "price_max_age_days", "dy_windo
                  "trend_months", "trend_min_points", "cdi_min_observations")
 ALERT_KEYS = ("dividend_fall_months", "vacancy_rise_months", "delinquency_max", "pvp_max")
 
+# Required keys per analyst; unknown names (e.g. tests) use the FII keys.
+REQUIRED_KEYS = {
+    "stock": (("min_coverage", "max_age_days", "consistency_quarters"), ()),
+    "fixed_income": (("min_coverage", "max_age_days", "maturity_tolerance_days",
+                      "percentile_window_days", "percentile_min_obs", "cdi_pct_reference",
+                      "pref_min_years", "pref_max_years", "liquidity_daily",
+                      "liquidity_at_maturity", "bond_prefix_pre", "bond_prefix_ipca"),
+                     ("issuer_limit_cents", "maturity_alert_days", "rate_below_benchmark_pp")),
+}
+
 
 class ConfigError(ValueError):
     """Invalid analyst configuration."""
@@ -29,9 +39,17 @@ class Analyst:
     sectors: dict[str, str]                       # normalized sector -> criteria set
     criteria: dict[str, list[Criterion]]          # criteria set -> criteria
     config_hash: str
+    default_set: str | None = None                # used for mapped-less keys (stock analyst)
+    unsupported_keywords: tuple[str, ...] = ()    # normalized sector substrings not supported
 
     def criteria_set_for(self, sector: str | None) -> str | None:
-        return self.sectors.get(normalize_sector(sector)) if sector else None
+        if not sector:
+            return None
+        return self.sectors.get(normalize_sector(sector), self.default_set)
+
+    def is_unsupported_sector(self, sector: str | None) -> bool:
+        text = normalize_sector(sector)
+        return bool(text) and any(k in text for k in self.unsupported_keywords)
 
 
 def normalize_sector(text: str | None) -> str:
@@ -43,7 +61,8 @@ def normalize_sector(text: str | None) -> str:
 
 def parse_analyst(name: str, raw_bytes: bytes) -> Analyst:
     data = tomllib.loads(raw_bytes.decode("utf-8"))
-    for section, keys in (("settings", SETTINGS_KEYS), ("alerts", ALERT_KEYS)):
+    settings_keys, alert_keys = REQUIRED_KEYS.get(name, (SETTINGS_KEYS, ALERT_KEYS))
+    for section, keys in (("settings", settings_keys), ("alerts", alert_keys)):
         missing = [k for k in keys if k not in data.get(section, {})]
         if missing:
             raise ConfigError(f"[{section}] missing: {', '.join(missing)}")
@@ -51,11 +70,14 @@ def parse_analyst(name: str, raw_bytes: bytes) -> Analyst:
     criteria: dict[str, list[Criterion]] = {}
     for set_name, entries in data.get("criteria", {}).items():
         criteria[set_name] = [_parse_criterion(set_name, key, entry) for key, entry in entries.items()]
-    unknown = sorted({v for v in sectors.values() if v not in criteria})
+    default_set = data.get("default_set")
+    unknown = sorted({v for v in [*sectors.values(), *([default_set] if default_set else [])]
+                      if v not in criteria})
     if unknown:
         raise ConfigError(f"[sectors] points to undefined criteria set: {', '.join(unknown)}")
-    return Analyst(name, data["settings"], data["alerts"], sectors, criteria,
-                   hashlib.sha256(raw_bytes).hexdigest())
+    keywords = tuple(normalize_sector(k) for k in data.get("unsupported_sector_keywords", []))
+    return Analyst(name, data["settings"], data.get("alerts", {}), sectors, criteria,
+                   hashlib.sha256(raw_bytes).hexdigest(), default_set, keywords)
 
 
 def _parse_criterion(set_name: str, key: str, entry: dict) -> Criterion:

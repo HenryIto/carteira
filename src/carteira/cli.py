@@ -12,6 +12,7 @@ from pathlib import Path
 from . import collectors, db, importer, inbox, messages, validation
 from .analysis import runner as analysis_runner
 from .analysis.config import ConfigError, load_analyst
+from .analysis.registry import ANALYST_ORDER, SPECS
 from .extractors import runner
 
 
@@ -339,30 +340,84 @@ def _fmt_score(value: float | None) -> str:
     return messages.format_decimal(value, 1) if value is not None else messages.STATUS_NOT_APPLICABLE
 
 
-def cmd_analyze(args: argparse.Namespace, conn) -> int:
-    try:
-        analyst = load_analyst("fii")
-    except ConfigError as exc:
-        print(messages.ANALYSIS_CONFIG_ERROR.format(detail=exc), file=sys.stderr)
-        return 1
-    run_id, score_ids = analysis_runner.analyze(conn, analyst, args.ticker)
-    if not score_ids:
-        print(messages.ANALYZE_NONE)
-        return 0
+def _status_label(score) -> str:
+    if score["reason"]:
+        return messages.REASON_LABELS[score["reason"]]
+    return messages.SCORE_STATUS_LABELS[score["status"]]
+
+
+def _print_ranking(conn, class_name: str, run_id: int) -> None:
     scores = analysis_runner.run_scores(conn, run_id)
-    print(messages.ANALYZE_TITLE.format(run=run_id, count=len(scores)))
+    print(messages.ANALYZE_TITLE.format(class_name=class_name, run=run_id, count=len(scores)))
     rows = []
     for rank, s in enumerate(scores, 1):
         alert_codes = [messages.ALERT_SHORT[a["code"]] for a in analysis_runner.alerts_of(conn, s["id"])]
         rows.append([str(rank), s["ticker"], s["sector"] or messages.STATUS_NOT_APPLICABLE,
                      _fmt_score(s["total_score"]),
                      f"{messages.format_decimal(s['coverage'] * 100, 0)}%",
-                     messages.SCORE_STATUS_LABELS[s["status"]],
+                     _status_label(s),
                      ", ".join(alert_codes) or messages.NO_ALERTS_SHORT])
     print("\n".join(_table([messages.HDR_RANK, messages.HDR_TICKER, messages.HDR_SECTOR,
                             messages.HDR_SCORE, messages.HDR_COVERAGE, messages.HDR_STATUS,
                             messages.HDR_ALERTS], rows)))
+
+
+def cmd_analyze(args: argparse.Namespace, conn) -> int:
+    if args.ticker:
+        asset = analysis_runner.find_asset(conn, args.ticker)
+        if asset is None:
+            print(messages.ANALYZE_NONE)
+            return 0
+        classes = {asset["asset_class"]}
+    else:
+        classes = set(db.ASSET_CLASSES)
+    for name in ANALYST_ORDER:
+        spec = SPECS[name]
+        if spec.asset_class not in classes:
+            continue
+        class_name = messages.ANALYZE_CLASS_NAMES[spec.asset_class]
+        try:
+            analyst = load_analyst(name)
+        except ConfigError as exc:
+            print(messages.ANALYSIS_CONFIG_ERROR.format(detail=exc), file=sys.stderr)
+            return 1
+        run_id, score_ids = analysis_runner.analyze(conn, analyst, args.ticker)
+        if not score_ids:
+            print(messages.ANALYZE_CLASS_EMPTY.format(class_name=class_name))
+        else:
+            _print_ranking(conn, class_name, run_id)
+        print()
+    if "fund" in classes:
+        funds = analysis_runner.class_assets(conn, "fund", args.ticker)
+        if funds:
+            print(messages.ANALYZE_FUNDS_TITLE.format(count=len(funds)))
+            print("\n".join(_table(
+                [messages.HDR_TICKER, messages.HDR_SCORE, messages.HDR_STATUS],
+                [[f["ticker"] or f["name"], messages.STATUS_NOT_APPLICABLE,
+                  messages.NOT_RATED_UNSUPPORTED_CLASS] for f in funds])))
+            print()
     print(messages.ANALYZE_PLACEHOLDER)
+    return 0
+
+
+def cmd_set_fi(args: argparse.Namespace, conn) -> int:
+    asset = analysis_runner.find_asset(conn, args.asset)
+    if asset is None or asset["asset_class"] != "fixed_income":
+        print(messages.ERR_PREFIX.format(message=messages.SET_FI_NOT_FOUND.format(key=args.asset)))
+        return 1
+    if args.rating is None and args.fgc is None and args.liquidity is None:
+        print(messages.ERR_PREFIX.format(message=messages.SET_FI_NOTHING))
+        return 1
+    fgc = None
+    if args.fgc is not None:
+        fgc = {"sim": True, "nao": False, "não": False}.get(args.fgc.lower())
+        if fgc is None:
+            print(messages.ERR_PREFIX.format(message=messages.SET_FI_BAD_FGC))
+            return 1
+    if not db.set_fixed_income_fields(conn, asset["id"], args.rating, fgc, args.liquidity):
+        print(messages.ERR_PREFIX.format(message=messages.SET_FI_NO_POSITION.format(key=args.asset)))
+        return 1
+    print(messages.SET_FI_DONE.format(name=asset["name"]))
     return 0
 
 
@@ -378,7 +433,7 @@ def cmd_explain(args: argparse.Namespace, conn) -> int:
     print(messages.EXPLAIN_TOTAL.format(
         score=_fmt_score(score["total_score"]),
         coverage=f"{messages.format_decimal(score['coverage'] * 100, 0)}%",
-        status=messages.SCORE_STATUS_LABELS[score["status"]]))
+        status=_status_label(score)))
     if score["status"] == "no_criteria_set":
         print(messages.EXPLAIN_NO_SET.format(sector=score["sector"] or messages.STATUS_NOT_APPLICABLE))
     rows = []
@@ -463,6 +518,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_an = sub.add_parser("analyze", help=messages.CLI_HELP_ANALYZE)
     p_an.add_argument("ticker", nargs="?", help=messages.CLI_HELP_ANALYZE_TICKER)
     p_an.set_defaults(func=cmd_analyze)
+    p_fi = sub.add_parser("set-fi", help=messages.CLI_HELP_SET_FI)
+    p_fi.add_argument("asset", help=messages.CLI_HELP_SET_FI_ASSET)
+    p_fi.add_argument("--rating", help=messages.CLI_HELP_RATING)
+    p_fi.add_argument("--fgc", help=messages.CLI_HELP_FGC)
+    p_fi.add_argument("--liquidity", choices=list(db.LIQUIDITY_VALUES), help=messages.CLI_HELP_LIQUIDITY)
+    p_fi.set_defaults(func=cmd_set_fi)
     p_ex = sub.add_parser("explain", help=messages.CLI_HELP_EXPLAIN)
     p_ex.add_argument("ticker", help=messages.CLI_HELP_EXPLAIN_TICKER)
     p_ex.set_defaults(func=cmd_explain)

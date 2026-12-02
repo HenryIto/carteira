@@ -66,6 +66,9 @@ CREATE TABLE IF NOT EXISTS positions (
     rate REAL,                           -- percent (e.g. 110 for 110% CDI)
     maturity_date TEXT,                  -- ISO 8601
     invested_amount INTEGER,             -- cents
+    credit_rating TEXT,                  -- manual (e.g. AAA); NULL = unknown
+    fgc_covered INTEGER,                 -- manual: 1 / 0; NULL = unknown
+    liquidity TEXT CHECK (liquidity IS NULL OR liquidity IN ('daily', 'at_maturity')),
     UNIQUE (asset_id, as_of_date)
 );
 
@@ -195,7 +198,8 @@ CREATE TABLE IF NOT EXISTS analysis_scores (
     criteria_set TEXT,                   -- brick / paper / fof; NULL when the sector has none
     total_score REAL,                    -- NULL when not rated
     coverage REAL NOT NULL,              -- share of total weight with valid data (0-1)
-    status TEXT NOT NULL CHECK (status IN ('rated', 'not_rated', 'no_criteria_set'))
+    status TEXT NOT NULL CHECK (status IN ('rated', 'not_rated', 'no_criteria_set')),
+    reason TEXT                          -- why not rated, e.g. unsupported_sector (NULL otherwise)
 );
 
 CREATE TABLE IF NOT EXISTS analysis_criteria (
@@ -267,6 +271,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
             ("manually_set", "INTEGER NOT NULL DEFAULT 0")):
         if column not in have:
             conn.execute(f"ALTER TABLE indicators ADD COLUMN {column} {ddl}")
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(positions)")}
+    for column, ddl in (
+            ("credit_rating", "TEXT"), ("fgc_covered", "INTEGER"),
+            ("liquidity", "TEXT CHECK (liquidity IS NULL OR liquidity IN ('daily', 'at_maturity'))")):
+        if column not in have:
+            conn.execute(f"ALTER TABLE positions ADD COLUMN {column} {ddl}")
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(analysis_scores)")}
+    if "reason" not in have:
+        conn.execute("ALTER TABLE analysis_scores ADD COLUMN reason TEXT")
     conn.commit()
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'documents'").fetchone()["sql"]
     if "extraction_failed" not in sql:
@@ -395,6 +408,25 @@ def upsert_position(
         (asset_id, quantity, avg_price, as_of_date, issuer, index_type, rate,
          maturity_date, invested_amount),
     )
+
+
+LIQUIDITY_VALUES = ("daily", "at_maturity")
+
+
+def set_fixed_income_fields(conn: sqlite3.Connection, asset_id: int, credit_rating: str | None = None,
+                            fgc_covered: bool | None = None, liquidity: str | None = None) -> bool:
+    """Set the manual fields on the latest position of a fixed income asset (only those given)."""
+    row = conn.execute("SELECT id FROM positions WHERE asset_id = ? ORDER BY as_of_date DESC LIMIT 1",
+                       (asset_id,)).fetchone()
+    if row is None:
+        return False
+    for column, value in (("credit_rating", credit_rating),
+                          ("fgc_covered", None if fgc_covered is None else int(fgc_covered)),
+                          ("liquidity", liquidity)):
+        if value is not None:
+            conn.execute(f"UPDATE positions SET {column} = ? WHERE id = ?", (value, row["id"]))
+    conn.commit()
+    return True
 
 
 def position_value_cents(row: sqlite3.Row) -> int:

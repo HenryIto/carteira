@@ -1,0 +1,176 @@
+# Fixed income analyst: criteria, weights, thresholds and alert limits.
+#
+# !! ALL THRESHOLDS AND WEIGHTS BELOW ARE PLACEHOLDERS !!
+# They are starting points chosen by hand and must be calibrated by backtest before the score
+# is trusted. Edit values here only; the code never hardcodes them.
+#
+# The criteria set is chosen by the position's index type ([sectors] maps index -> set):
+#   pre   rate vs Treasury fixed-rate bond (Tesouro Prefixado) of similar maturity (p.p. spread)
+#   ipca  real rate vs Treasury IPCA+ of similar maturity (p.p. spread)
+#   cdi   % of CDI vs cdi_pct_reference (p.p. of CDI); selic is treated the same way
+# Manual fields (credit_rating, fgc_covered, liquidity; see `carteira set-fi`) that are empty count
+# as missing data (lower coverage), never as a bad score.
+#
+# Criterion fields: input, direction (higher_is_better | lower_is_better), worst / best (score 0 / 10,
+# linear in between), weight, non_blocking (optional).
+
+[sectors]
+pre = "pre"
+ipca = "ipca"
+cdi = "cdi"
+selic = "cdi"
+
+[settings]
+min_coverage = 0.50            # below this share of total weight with data -> "not rated"
+max_age_days = 10              # latest Treasury quote older than this = missing + stale alert
+maturity_tolerance_days = 540  # max distance between the position's and the Treasury bond's maturity
+percentile_window_days = 1825  # history window of the Treasury bond for the rate percentile
+percentile_min_obs = 250       # minimum Treasury quotes in that window
+cdi_pct_reference = 100.0      # reference for % of CDI positions (100 = same as CDI)
+pref_min_years = 1.0           # preferred maturity range (years): no penalty inside it
+pref_max_years = 5.0
+liquidity_daily = 1.0          # numeric value of each liquidity option (criterion below scores it)
+liquidity_at_maturity = 0.0
+bond_prefix_pre = "Tesouro Prefixado"   # treasury_bonds.bond_name prefix of the fixed-rate benchmark
+bond_prefix_ipca = "Tesouro IPCA+"      # prefix of the IPCA-linked benchmark
+
+[settings.rating_scale]        # credit rating (letters only, +/- and "br" prefix ignored) -> 0..10
+AAA = 10
+AA = 8.5
+A = 7
+BBB = 5
+BB = 3
+B = 1.5
+CCC = 0
+CC = 0
+C = 0
+D = 0
+
+[alerts]
+issuer_limit_cents = 25000000      # exposure to one issuer above this triggers an alert (R$ 250.000, FGC-style)
+exempt_issuers = ["tesouro nacional"]   # issuers without that limit
+maturity_alert_days = 90           # maturing within this many days: decide the reinvestment
+rate_below_benchmark_pp = 0.0      # alert when rate minus benchmark is below this (p.p.)
+
+# --- fixed rate -------------------------------------------------------------
+[criteria.pre.benchmark_spread]    # position rate - Treasury fixed-rate (p.p.)
+input = "benchmark_spread"
+direction = "higher_is_better"
+best = 2.0
+worst = -1.0
+weight = 4
+
+[criteria.pre.rate_percentile]     # where the rate sits in the Treasury bond's own history (0-100)
+input = "rate_percentile"
+direction = "higher_is_better"
+best = 80.0
+worst = 20.0
+weight = 1
+
+# --- IPCA-linked ------------------------------------------------------------
+[criteria.ipca.benchmark_spread]   # real rate - Treasury IPCA+ rate (p.p.)
+input = "benchmark_spread"
+direction = "higher_is_better"
+best = 2.0
+worst = -1.0
+weight = 4
+
+[criteria.ipca.rate_percentile]
+input = "rate_percentile"
+direction = "higher_is_better"
+best = 80.0
+worst = 20.0
+weight = 1
+
+# --- CDI / SELIC-linked -----------------------------------------------------
+[criteria.cdi.benchmark_spread]    # % of CDI - cdi_pct_reference (p.p. of CDI)
+input = "benchmark_spread"
+direction = "higher_is_better"
+best = 20.0
+worst = -10.0
+weight = 4
+
+# --- shared by every set (repeated per set because each set is self-contained) ---
+[criteria.pre.liquidity]
+input = "liquidity"
+direction = "higher_is_better"
+best = 1.0
+worst = 0.0
+weight = 1
+
+[criteria.ipca.liquidity]
+input = "liquidity"
+direction = "higher_is_better"
+best = 1.0
+worst = 0.0
+weight = 1
+
+[criteria.cdi.liquidity]
+input = "liquidity"
+direction = "higher_is_better"
+best = 1.0
+worst = 0.0
+weight = 1
+
+[criteria.pre.maturity_fit]        # years outside the preferred range (0 = inside)
+input = "maturity_fit"
+direction = "lower_is_better"
+best = 0.0
+worst = 3.0
+weight = 1
+
+[criteria.ipca.maturity_fit]
+input = "maturity_fit"
+direction = "lower_is_better"
+best = 0.0
+worst = 3.0
+weight = 1
+
+[criteria.cdi.maturity_fit]
+input = "maturity_fit"
+direction = "lower_is_better"
+best = 0.0
+worst = 3.0
+weight = 1
+
+[criteria.pre.credit_rating]
+input = "credit_rating"
+direction = "higher_is_better"
+best = 10.0
+worst = 3.0
+weight = 2
+
+[criteria.ipca.credit_rating]
+input = "credit_rating"
+direction = "higher_is_better"
+best = 10.0
+worst = 3.0
+weight = 2
+
+[criteria.cdi.credit_rating]
+input = "credit_rating"
+direction = "higher_is_better"
+best = 10.0
+worst = 3.0
+weight = 2
+
+[criteria.pre.fgc]
+input = "fgc"
+direction = "higher_is_better"
+best = 1.0
+worst = 0.0
+weight = 1
+
+[criteria.ipca.fgc]
+input = "fgc"
+direction = "higher_is_better"
+best = 1.0
+worst = 0.0
+weight = 1
+
+[criteria.cdi.fgc]
+input = "fgc"
+direction = "higher_is_better"
+best = 1.0
+worst = 0.0
+weight = 1
