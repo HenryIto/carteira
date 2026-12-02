@@ -162,6 +162,32 @@ def test_carteira_candidates_add_and_remove(db_path):
     assert any("não é mais candidato" in s.value for s in at.success)
 
 
+def test_carteira_candidate_needs_per_class(db_path):
+    fill(db_path, seed)                                  # stock, FII, fixed income + one FII candidate
+    at = open_page("carteira")
+    body = texts(at)
+    assert m.NEEDS_TITLE in body
+    for cls in ("stock", "fii", "fixed_income"):
+        assert any(x.startswith(f"**{m.CLASS_LABELS[cls]} · ") for x in [str(p.value) for p in at.markdown]), cls
+    assert m.NEEDS_LOOK_FOR_TITLE in body and "Fonte:" in body
+    assert any(x.label == m.NEEDS_GROUPS_TITLE for x in at.expander)
+
+
+def test_carteira_candidate_needs_without_targets(db_path):
+    at = open_page("carteira")
+    assert m.NEEDS_EMPTY in texts(at)
+
+
+def test_carteira_candidate_needs_bad_config_is_shown_not_raised(db_path, monkeypatch, tmp_path):
+    bad = tmp_path / "candidates.toml"
+    bad.write_text("[diagnosis]\nmin_gap_pp = 2.0\n", encoding="utf-8")
+    monkeypatch.setattr("carteira.needs.CONFIG_FILE", bad)
+    fill(db_path, seed)
+    at = open_page("carteira")
+    assert any("config/candidates.toml" in e.value for e in at.error)
+    assert m.UI_ERROR_GENERIC not in [e.value for e in at.error]
+
+
 # --- Aporte ---------------------------------------------------------------------------
 def test_aporte_empty_db(db_path):
     at = open_page("aporte")

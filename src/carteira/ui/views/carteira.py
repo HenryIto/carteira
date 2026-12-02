@@ -5,7 +5,7 @@ from decimal import Decimal
 import streamlit as st
 
 from carteira import messages as m
-from carteira.services import candidates, importing, portfolio, targets
+from carteira.services import candidates, importing, needs, portfolio, targets
 from carteira.ui import context, fmt, widgets
 
 st.title(m.UI_PAGE_TITLES["carteira"])
@@ -95,6 +95,37 @@ with context.connection() as conn:
 
     # --- candidates ------------------------------------------------------------------------
     with tab_cand:
+        st.subheader(m.NEEDS_TITLE)
+        st.caption(m.NEEDS_INTRO)
+        try:
+            diag = needs.diagnose(conn)
+        except ValueError as exc:                       # invalid config/candidates.toml or allocation.toml
+            st.error(str(exc))
+            diag = None
+        if diag is not None and diag.empty:
+            st.info(m.NEEDS_EMPTY, icon=":material/info:")
+        for c in diag.classes if diag else ():
+            with st.container(border=True):
+                st.markdown("**" + m.NEEDS_CLASS_HEADER.format(class_name=fmt.class_label(c.asset_class),
+                                                               level=m.NEEDS_LEVELS[c.level]) + "**")
+                st.caption(m.NEEDS_CLASS_SUMMARY.format(current=fmt.pct(c.current_pct), target=fmt.pct(c.target_pct),
+                                                        positions=c.position_count, eligible=len(c.eligible)))
+                st.caption(m.NEEDS_ELIGIBLE_LIST.format(labels=", ".join(c.eligible)) if c.eligible
+                           else m.NEEDS_ELIGIBLE_NONE)
+                if not c.signals:
+                    st.markdown(m.NEEDS_NOTHING)
+                for sig in c.signals:
+                    st.markdown(m.UI_BADGE_WARN.format(text=m.format_need(sig.code, sig.params)) + "  \n"
+                                + f"**{m.NEEDS_LOOK_FOR_TITLE}:** "
+                                + m.format_need_look_for(sig.code, sig.params, c.asset_class))
+                    st.caption(m.NEEDS_SOURCE_LABEL.format(text=diag.source(sig.code)))
+                if c.groups:
+                    with st.expander(m.NEEDS_GROUPS_TITLE):
+                        widgets.table([{m.UI_NEEDS_COL_GROUP: m.NEEDS_GROUP_KINDS[g.kind],
+                                        m.UI_COL_NAME: m.format_need_group(g.kind, g.name),
+                                        m.UI_COL_VALUE: fmt.brl(g.value_cents),
+                                        m.UI_NEEDS_COL_SHARE: fmt.pct(g.pct)} for g in c.groups])
+        st.subheader(m.UI_NEEDS_CANDIDATES_TITLE)
         st.caption(m.UI_CANDIDATES_HELP)
         cands = candidates.list_candidates(conn)
         if cands:

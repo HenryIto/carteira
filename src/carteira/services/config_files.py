@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .. import allocation, db, messages as m
+from .. import allocation, db, messages as m, needs
 from ..analysis.config import ConfigError, parse_analyst
 from ..analysis.registry import ANALYST_ORDER
 from ..analysis.scoring import DIRECTIONS
@@ -27,7 +27,8 @@ from .common import Outcome
 CONFIG_DIR = db.PROJECT_ROOT / "config"
 BACKUPS = "backups"
 ANALYST_FILES = {name: f"analysts/{name}.toml" for name in ANALYST_ORDER}
-EDITABLE = (*ANALYST_FILES.values(), "allocation.toml", "validation.toml", "backtest.toml", "sources.toml")
+EDITABLE = (*ANALYST_FILES.values(), "allocation.toml", "candidates.toml", "validation.toml", "backtest.toml",
+            "sources.toml")
 _STAMP_RE = re.compile(r"^\d{8}-\d{6}(-\d+)?$")
 VALIDATION_SECTIONS = ("blocking", "range", "required", "jump", "cross_check")
 VALIDATION_RULES = ("jump", "cross_check")
@@ -148,6 +149,11 @@ def validate(rel: str, text: str) -> list[str]:
             allocation.parse_config(text)
         except allocation.AllocationError as exc:
             return [str(exc)]
+    elif rel == "candidates.toml":
+        try:
+            needs.parse_config(text)
+        except needs.NeedsConfigError as exc:
+            return [str(exc)]
     elif rel == "backtest.toml":
         try:
             btconfig.parse_config(text)
@@ -192,6 +198,13 @@ _ALLOCATION_FIELDS = (
     ("data_guard", "max_stale_pct", "float", 0, 100, ()),
 )
 
+_CANDIDATES_FIELDS = (            # ranges mirror needs.parse_config
+    ("diagnosis", "min_gap_pp", "float", 0, 100, ()),
+    ("diagnosis", "min_eligible", "int", 0, 100, ()),
+    ("diagnosis", "max_asset_pct_of_class", "float", 0.01, 100, ()),
+    ("diagnosis", "max_group_pct_of_class", "float", 0.01, 100, ()),
+)
+
 
 def fields(rel: str, text: str | None = None) -> list[Field]:
     """Structured fields of a file (empty for files edited only as raw text, or with invalid TOML)."""
@@ -209,8 +222,9 @@ def fields(rel: str, text: str | None = None) -> list[Field]:
                     value = entry.get(name, False if kind == "bool" else None)
                     out.append(Field(".".join((*table, name)), set_name, key, name, table, name, None, kind,
                                      value, 0 if name == "weight" else None, None, (), entry.get("direction")))
-    elif rel == "allocation.toml":
-        for section, key, kind, low, high, choices in _ALLOCATION_FIELDS:
+    elif rel in ("allocation.toml", "candidates.toml"):
+        specs = _ALLOCATION_FIELDS if rel == "allocation.toml" else _CANDIDATES_FIELDS
+        for section, key, kind, low, high, choices in specs:
             if key in raw.get(section, {}):
                 out.append(Field(f"{section}.{key}", section, key, key, (section,), key, None, kind,
                                  raw[section][key], low, high, choices))

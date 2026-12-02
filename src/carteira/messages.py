@@ -364,6 +364,42 @@ ALERT_SHORT = {
 }
 
 
+def format_need(code: str, params: dict) -> str:
+    """Text of a candidate-needs signal, with its numbers."""
+    p = dict(params)
+    for key in ("gap",):
+        if key in p:
+            p[key] = format_decimal(p[key], 1)
+    for key in ("current", "target", "pct", "max"):
+        if key in p:
+            p[key] = format_pct(p[key])
+    if "kind" in p:
+        p["kind"] = NEEDS_GROUP_KINDS[p["kind"]]
+    if code == "few_eligible" and p["count"] == 0:
+        code = "few_eligible_none"
+    return NEEDS_SIGNALS[code].format(**p)
+
+
+def format_need_look_for(code: str, params: dict, asset_class: str) -> str:
+    kind = NEEDS_GROUP_KINDS.get(params.get("kind", ""), "")
+    if code == "group_concentration" and asset_class == "fixed_income":
+        code = "group_concentration_fi"
+    return NEEDS_LOOK_FOR[code].format(class_name=CLASS_LABELS[asset_class], kind_lower=kind.lower(),
+                                       **{k: v for k, v in params.items() if k != "kind"})
+
+
+def format_need_source(code: str, run_id: int | None, run_at: str | None, min_gap, min_score,
+                       min_coverage) -> str:
+    run = NEEDS_RUN.format(id=run_id, date=format_date(run_at)) if run_id else NEEDS_NO_RUN
+    return NEEDS_SOURCES[code].format(run=run, min_gap=format_decimal(min_gap, 1),
+                                      min_score=format_decimal(min_score, 1),
+                                      min_coverage=format_pct(Decimal(str(min_coverage)) * 100, 0))
+
+
+def format_need_group(kind: str, name: str | None) -> str:
+    return name if name is not None else NEEDS_GROUP_UNKNOWN[kind]
+
+
 def format_alert(code: str, params: dict) -> str:
     fmt = {k: (format_decimal(v) if isinstance(v, float) else v) for k, v in params.items()}
     if code == "issuer_concentration":
@@ -387,9 +423,11 @@ SET_FI_DONE = "Campos de renda fixa de '{name}' atualizados."
 
 
 # --- Contribution allocation (candidate / aporte) ---------------------------
-CLI_HELP_CANDIDATE = "marca ou desmarca um ativo como candidato a novos aportes"
-CLI_HELP_CANDIDATE_ACTION = "add (marcar) ou remove (desmarcar)"
-CLI_HELP_CANDIDATE_TICKER = "ticker (ou nome, na renda fixa) do ativo"
+CLI_HELP_CANDIDATE = ("marca ou desmarca um ativo como candidato a novos aportes, ou mostra onde faltam "
+                      "candidatos (needs)")
+CLI_HELP_CANDIDATE_ACTION = "add (marcar), remove (desmarcar) ou needs (onde faltam candidatos)"
+CLI_HELP_CANDIDATE_TICKER = "ticker (ou nome, na renda fixa) do ativo; não usado em needs"
+CANDIDATE_TICKER_REQUIRED = "informe o ticker (ou nome) do ativo"
 CLI_HELP_CANDIDATE_CLASS = "classe, para cadastrar um ativo ainda desconhecido: {allowed}"
 CLI_HELP_CANDIDATE_NAME = "nome, para cadastrar um ativo ainda desconhecido"
 CLI_HELP_CANDIDATE_SECTOR = "setor, para cadastrar um ativo ainda desconhecido"
@@ -404,6 +442,64 @@ CANDIDATE_UNKNOWN = ("Ativo '{key}' não encontrado. Para cadastrar um ativo nov
                      "--class (e, se quiser, --name e --sector).")
 CANDIDATE_REMOVE_UNKNOWN = "Ativo '{key}' não encontrado."
 CANDIDATE_HAS_POSITION = " (ele continua na lista por ter posição)"
+
+# Candidate needs (where the portfolio needs new candidates; config/candidates.toml)
+NEEDS_CFG_INVALID = "config/candidates.toml: texto TOML inválido ({detail})"
+NEEDS_CFG_UNKNOWN = "config/candidates.toml: chave desconhecida '{key}'"
+NEEDS_CFG_MISSING = "config/candidates.toml: falta a chave '{key}'"
+NEEDS_CFG_RANGE = "config/candidates.toml: '{key}' deve ser um número entre {low} e {high}"
+NEEDS_CFG_NOT_FOUND = "arquivo de configuração não encontrado: {path}"
+NEEDS_TITLE = "Onde faltam candidatos"
+NEEDS_INTRO = ("Compara a carteira com as metas e com os ativos que podem receber aporte (com posição ou "
+               "candidatos). Só usa as suas posições, as metas e a última análise: nada de notícias ou opiniões.")
+NEEDS_EMPTY = "Nenhuma meta definida para ações, FIIs ou renda fixa. Defina as metas para ver o diagnóstico."
+NEEDS_LEVELS = {
+    "need": "⛔ precisa de candidatos",
+    "attention": "⚠ atenção",
+    "ok": "✓ sem necessidade agora",
+}
+NEEDS_CLASS_HEADER = "{class_name} · {level}"
+NEEDS_CLASS_SUMMARY = ("Hoje {current} da carteira · meta {target} · {positions} posição(ões) · "
+                       "{eligible} ativo(s) elegível(is) para aporte")
+NEEDS_ELIGIBLE_LIST = "Elegíveis: {labels}"
+NEEDS_ELIGIBLE_NONE = "Elegíveis: nenhum"
+NEEDS_SIGNALS = {
+    "few_eligible": "Só {count} ativo(s) pode(m) receber aporte nesta classe; o mínimo desejado é {min}.",
+    "few_eligible_none": "Nenhum ativo pode receber aporte nesta classe; o mínimo desejado é {min}.",
+    "below_target": "Está {gap} p.p. abaixo da meta ({current} hoje × {target} de meta).",
+    "asset_concentration": "{label} sozinho é {pct} da classe (limite: {max}).",
+    "group_concentration": "{kind} {group} é {pct} da classe (limite: {max}).",
+}
+NEEDS_GROUP_KINDS = {"sector": "Setor", "issuer": "Emissor", "index": "Indexador"}
+NEEDS_GROUP_UNKNOWN = {"sector": "sem setor informado", "issuer": "sem emissor informado",
+                       "index": "sem indexador informado"}
+NEEDS_LOOK_FOR = {
+    "few_eligible": "Procure mais {missing} ativo(s) de {class_name} com nota e cobertura acima do mínimo.",
+    "below_target": "Os próximos aportes vão priorizar {class_name}: vale ter boas opções nesta classe.",
+    "asset_concentration": "Um ou mais ativos de {class_name} para diluir {label}.",
+    "group_concentration": "{class_name} de {kind_lower} diferente de {group}.",
+    "group_concentration_fi": "Títulos de {kind_lower} diferente de {group}.",
+}
+NEEDS_SOURCES = {
+    "few_eligible": ("Elegibilidade: {run} e regras de config/allocation.toml [eligibility] (nota mínima {min_score}, "
+                     "cobertura mínima {min_coverage}). Mínimo desejado: config/candidates.toml."),
+    "below_target": ("Posições do último CSV importado, valorizadas pela última cotação (renda fixa a valor "
+                     "aplicado). Meta: página Carteira → Metas. Mínimo para alertar: {min_gap} p.p. "
+                     "(config/candidates.toml)."),
+    "asset_concentration": ("Posições valorizadas pela última cotação (renda fixa a valor aplicado). Limite: "
+                            "config/candidates.toml."),
+    "group_concentration": ("Setor do cadastro do ativo; emissor e indexador do CSV da carteira. Valores pela "
+                            "última cotação (renda fixa a valor aplicado). Limite: config/candidates.toml."),
+}
+NEEDS_RUN = "análise #{id} de {date}"
+NEEDS_NO_RUN = "nenhuma análise executada ainda (sem análise, nenhum ativo é elegível)"
+NEEDS_LOOK_FOR_TITLE = "O que procurar"
+NEEDS_SOURCE_LABEL = "Fonte: {text}"
+NEEDS_NOTHING = "Nada a procurar agora nesta classe."
+NEEDS_GROUPS_TITLE = "Composição da classe"
+NEEDS_CLI_LINE = "  • {text}"
+NEEDS_CLI_LOOK = "    → {text}"
+NEEDS_CLI_SOURCE = "    Fonte: {text}"
 
 ALLOC_BAD_VALUE = "valor inválido: '{value}' (use o formato brasileiro, ex.: 1.500,00)"
 ALLOC_VALUE_NOT_POSITIVE = "o aporte deve ser maior que zero"
@@ -828,6 +924,9 @@ UI_CAND_ADD = "Adicionar"
 UI_CAND_REMOVE_TITLE = "Remover candidato"
 UI_CAND_REMOVE_SELECT = "Candidato"
 UI_CAND_REMOVE = "Remover"
+UI_NEEDS_COL_GROUP = "Grupo"
+UI_NEEDS_COL_SHARE = "% da classe"
+UI_NEEDS_CANDIDATES_TITLE = "Candidatos marcados"
 UI_CAND_KEY_REQUIRED = "informe o ticker ou o nome do ativo"
 UI_CAND_UNKNOWN = "Ativo '{key}' não encontrado. Para cadastrar um ativo novo escolha a classe."
 
@@ -1213,6 +1312,7 @@ UI_CFG_FILE_LABELS = {
     "validation.toml": "Validação de indicadores",
     "backtest.toml": "Backtest",
     "sources.toml": "Fontes de dados",
+    "candidates.toml": "Busca de candidatos",
 }
 UI_CFG_TAB_EDIT = "Editar"
 UI_CFG_TAB_BACKUPS = "Cópias de segurança"
@@ -1238,6 +1338,10 @@ UI_CFG_FIELD_LABELS = {
     "tolerance_pct": "Tolerância (%)",
     "min": "Mínimo",
     "max": "Máximo",
+    "min_gap_pp": "Distância mínima da meta (p.p.)",
+    "min_eligible": "Mínimo de ativos elegíveis por classe",
+    "max_asset_pct_of_class": "Máximo de um ativo (% da classe)",
+    "max_group_pct_of_class": "Máximo de um setor/emissor/indexador (% da classe)",
 }
 UI_CFG_NON_BLOCKING_HELP = "Marcado: a falta deste dado não reduz a cobertura."
 UI_CFG_SECTION_LABELS = {
@@ -1252,6 +1356,7 @@ UI_CFG_SECTION_LABELS = {
     "jump": "Salto máximo mês a mês (%)",
     "cross_check": "Conferência CVM × relatório",
     "range": "Faixas plausíveis",
+    "diagnosis": "Onde faltam candidatos",
 }
 UI_CFG_FALLBACK_LABELS = {"reserve": "Guardar como reserva", "redistribute": "Redistribuir para outras classes"}
 UI_CFG_NO_FIELDS = "Este arquivo é editado apenas como texto (seção Avançado)."
@@ -1328,7 +1433,8 @@ UI_TUTORIAL_FIRST_STEPS = [  # (page, instruction)
                  "Confira o resultado na aba **Posições**."),
     ("carteira", "Aba **Metas**: digite o percentual de cada classe (ações, FIIs, renda fixa…) até a soma "
                  "dar **100%** e clique em **Salvar metas**."),
-    ("carteira", "Opcional, aba **Candidatos**: adicione ativos que você ainda não tem, mas aceitaria comprar."),
+    ("carteira", "Aba **Candidatos**: veja em **Onde faltam candidatos** quais classes precisam de mais opções "
+                 "e adicione ativos que você ainda não tem, mas aceitaria comprar."),
     ("dados", "Aba **CNPJ / código CVM**: preencha os identificadores que faltarem. Sem eles o app não "
               "consegue buscar os dados oficiais do ativo."),
 ]
@@ -1351,7 +1457,7 @@ UI_TUTORIAL_PAGES_TITLE = "Para que serve cada página"
 UI_TUTORIAL_PAGES = {  # page -> (what it is for, when to open it)
     "painel": ("Resumo: valor da carteira, alocação atual × meta, alertas e a última recomendação.",
                "Sempre que abrir o app. Ele avisa se algo está desatualizado."),
-    "carteira": ("Suas posições, as metas por classe e os candidatos a compra.",
+    "carteira": ("Suas posições, as metas por classe, os candidatos a compra e onde faltam candidatos.",
                  "Na primeira vez e quando comprar/vender algo (importe o CSV de novo) ou mudar as metas."),
     "dados": ("Busca cotações, demonstrações da CVM e taxas; recebe os PDFs dos relatórios.",
               "Antes de cada aporte."),

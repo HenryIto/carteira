@@ -1,0 +1,10 @@
+# Candidate search: where the portfolio needs new candidates (Carteira > Candidatos, `carteira candidate needs`).
+# Uses only the portfolio, the targets and the latest analysis. Edit values here only; the code never hardcodes them.
+#
+# !! VALUES BELOW ARE PLACEHOLDERS chosen by hand; calibrate before trusting them !!
+
+[diagnosis]
+min_gap_pp = 2.0                 # a class at least this many percentage points below its target is "below target"
+min_eligible = 3                 # fewer assets able to receive money (positions + candidates) than this = "few options"
+max_asset_pct_of_class = 40.0    # one asset above this % of its class = "concentrated in one asset"
+max_group_pct_of_class = 50.0    # one sector (stocks/FIIs), issuer or index (fixed income) above this % of its class
