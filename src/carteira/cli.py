@@ -7,7 +7,7 @@ import sys
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from . import db, importer, messages
+from . import collectors, db, importer, messages
 
 
 def _pct(part: int, total: int) -> Decimal:
@@ -110,6 +110,23 @@ def cmd_set_target(args: argparse.Namespace, conn) -> int:
     return 0
 
 
+def cmd_update(args: argparse.Namespace, conn) -> int:
+    print(messages.UPDATE_TITLE)
+    failures = 0
+    for result in collectors.run(conn, only=args.only):
+        label = messages.UPDATE_LABELS[result.name]
+        if result.failures:
+            print(messages.UPDATE_FAIL_LINE.format(label=label, added=result.added))
+            for detail in result.failures:
+                print(messages.UPDATE_FAIL_DETAIL.format(detail=detail))
+        else:
+            print(messages.UPDATE_OK_LINE.format(label=label, added=result.added))
+        failures += len(result.failures)
+    print(messages.UPDATE_SUMMARY_FAIL.format(count=failures) if failures
+          else messages.UPDATE_SUMMARY_OK)
+    return 1 if failures else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     allowed = ", ".join(db.ASSET_CLASSES)
     parser = argparse.ArgumentParser(prog="carteira", description=messages.CLI_DESCRIPTION)
@@ -122,6 +139,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_show = sub.add_parser("show", help=messages.CLI_HELP_SHOW)
     p_show.set_defaults(func=cmd_show)
+
+    p_update = sub.add_parser("update", help=messages.CLI_HELP_UPDATE)
+    p_update.add_argument("--only", choices=list(collectors.COLLECTORS),
+                          help=messages.CLI_HELP_ONLY.format(allowed="|".join(collectors.COLLECTORS)))
+    p_update.set_defaults(func=cmd_update)
 
     p_target = sub.add_parser("set-target", help=messages.CLI_HELP_SET_TARGET)
     p_target.add_argument("asset_class", help=messages.CLI_HELP_CLASS.format(allowed=allowed))

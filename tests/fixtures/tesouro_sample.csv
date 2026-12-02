@@ -1,0 +1,6 @@
+Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;Taxa Venda Manha;PU Compra Manha;PU Venda Manha;PU Base Manha
+Tesouro Selic;01/03/2027;30/11/2026;0,03;0,04;20405,61;20394,67;20394,67
+Tesouro IPCA+;15/05/2035;30/11/2026;7,52;7,64;2.104,33;2.080,10;2.080,10
+Tesouro Selic;01/03/2027;27/11/2026;0,03;0,04;20400,10;20389,00;20389,00
+Tesouro Prefixado;01/01/2028;26/11/2026;;;;;
+Tesouro Selic;01/03/2027;31/12/2015;0,01;0,02;7000,00;6990,00;6990,00

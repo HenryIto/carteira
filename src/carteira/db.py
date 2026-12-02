@@ -49,6 +49,38 @@ CREATE TABLE IF NOT EXISTS target_allocation (
         CHECK (asset_class IN ('stock', 'fii', 'fund', 'fixed_income')),
     target_pct INTEGER NOT NULL CHECK (target_pct BETWEEN 0 AND 10000)
 );
+
+-- Market data (collectors). New tables only, so CREATE IF NOT EXISTS migrates old DBs.
+CREATE TABLE IF NOT EXISTS prices (
+    asset_id INTEGER NOT NULL REFERENCES assets (id),
+    date TEXT NOT NULL,                  -- ISO 8601
+    close_cents INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (asset_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS rates (
+    name TEXT NOT NULL,                  -- selic (% a.a.), cdi (% a.a.), ipca (% a.m.)
+    date TEXT NOT NULL,
+    value REAL NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (name, date)
+);
+
+CREATE TABLE IF NOT EXISTS treasury_bonds (
+    bond_name TEXT NOT NULL,
+    maturity_date TEXT NOT NULL,
+    date TEXT NOT NULL,
+    buy_rate REAL,                       -- % a.a.
+    sell_rate REAL,
+    buy_price_cents INTEGER,
+    sell_price_cents INTEGER,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (bond_name, maturity_date, date)
+);
 """
 
 

@@ -71,7 +71,27 @@ CLI_HELP_SHOW = "mostra posições por classe, com percentual atual e meta"
 CLI_HELP_SET_TARGET = "define o percentual-alvo de uma classe de ativo"
 CLI_HELP_CLASS = "classe de ativo ({allowed})"
 CLI_HELP_PCT = "percentual-alvo (0 a 100)"
+CLI_HELP_UPDATE = "atualiza preços, Tesouro Direto e taxas (Selic, CDI, IPCA)"
+CLI_HELP_ONLY = "executa apenas um coletor ({allowed})"
 ERR_PREFIX = "Erro: {message}"
+
+# --- update (collectors) ----------------------------------------------------
+UPDATE_TITLE = "Atualização de dados de mercado"
+UPDATE_LABELS = {
+    "prices": "Preços",
+    "treasury": "Tesouro Direto",
+    "rates": "Taxas (Selic, CDI, IPCA)",
+}
+UPDATE_OK_LINE = "  {label}: {added} registro(s) novo(s)"
+UPDATE_FAIL_LINE = "  {label}: {added} registro(s) novo(s), com falhas:"
+UPDATE_FAIL_DETAIL = "    - {detail}"
+UPDATE_SUMMARY_OK = "Tudo atualizado."
+UPDATE_SUMMARY_FAIL = "Concluído com {count} falha(s). Os demais coletores foram executados."
+UPDATE_NETWORK_ERROR = "falha de rede ({detail})"
+UPDATE_BAD_PAYLOAD = "resposta inesperada da fonte ({detail})"
+UPDATE_MISSING_COLUMNS = "colunas ausentes no arquivo da fonte: {columns}"
+UPDATE_NO_PRICE_DATA = "nenhum preço retornado (ticker inexistente ou sem negociação)"
+UPDATE_UNEXPECTED_ERROR = "erro inesperado ({detail})"
 
 
 # --- Formatting helpers -----------------------------------------------------

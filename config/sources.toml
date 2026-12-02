@@ -1,0 +1,27 @@
+# Data sources for `carteira update`. URLs live here, never in code.
+
+[prices]
+provider = "yfinance"
+ticker_suffix = ".SA"        # B3 tickers on Yahoo Finance
+start_date = "2016-01-01"    # first fetch only; later runs are incremental
+
+[treasury]
+# Tesouro Transparente (CKAN) - public price/rate history of Tesouro Direto bonds.
+# Semicolon-separated, decimal comma, dates DD/MM/YYYY, newest first.
+# Columns: Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;Taxa Venda Manha;
+#          PU Compra Manha;PU Venda Manha;PU Base Manha
+csv_url = "https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv"
+start_date = "2016-01-01"
+
+[rates]
+# Banco Central SGS public API. JSON: [{"data": "DD/MM/YYYY", "valor": "13.75"}]
+url_template = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados?formato=json&dataInicial={start}&dataFinal={end}"
+start_date = "2016-01-01"
+# The API rejects (HTTP 406) daily series queries spanning more than 10 years,
+# so long ranges are requested in windows of this many years.
+window_years = 9
+
+[rates.series]
+selic = 432   # Selic target rate, % per year
+cdi = 4389    # CDI annualized, % per year
+ipca = 433    # IPCA monthly variation, % per month
