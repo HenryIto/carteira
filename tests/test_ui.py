@@ -7,15 +7,18 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from carteira import allocation, cli, db, messages as m, report
-from carteira.services import importing
+from carteira import allocation, cli, collectors, db, inbox, messages as m, report, validation
+from carteira.collectors.common import CollectorResult
+from carteira.services import analysis, documents, importing
 from carteira.ui import context, style
 from test_allocation import CFG_TEXT, add_asset, seed
+from test_analysis import TODAY, populate
+from test_services_data import pdf_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "carteira" / "ui" / "app.py"
 EXAMPLE = ROOT / "data" / "example_portfolio.csv"
-PLACEHOLDERS = ("dados", "revisao", "analises", "historico", "backtest", "configuracoes")
+PLACEHOLDERS = ("historico", "backtest", "configuracoes")
 
 
 @pytest.fixture
@@ -26,6 +29,7 @@ def db_path(tmp_path, monkeypatch):
     cfg.write_text(CFG_TEXT, encoding="utf-8")
     monkeypatch.setattr(allocation, "CONFIG_FILE", cfg)
     monkeypatch.setattr(report, "REPORTS_DIR", tmp_path / "reports")
+    monkeypatch.setattr(inbox, "DATA_DIR", tmp_path / "data")
     return path
 
 
@@ -190,6 +194,175 @@ def test_aporte_calculate_save_and_report(db_path):
     conn = db.connect(db_path)
     assert conn.execute("SELECT COUNT(*) FROM recommendations").fetchone()[0] == 1
     conn.close()
+
+
+# --- Dados ------------------------------------------------------------------------------
+def button(at, label):
+    return next(b for b in at.button if b.label == label)
+
+
+def test_dados_empty_db(db_path):
+    at = open_page("dados")
+    body = texts(at)
+    assert m.UI_STATUS_EMPTY in body and m.UI_DOCS_EMPTY in body and m.UI_IDS_NONE in body
+    assert m.UI_EXTRACT_PENDING.format(count=0) in body
+    assert button(at, m.UI_EXTRACT_BUTTON).disabled and button(at, m.UI_UPLOAD_BUTTON).disabled
+
+
+def test_dados_example_status_filter_and_missing_ids(db_path):
+    fill(db_path, example)
+    at = open_page("dados")
+    assert "desatualizado" in texts(at)
+    table = at.dataframe[0].value.to_string()
+    assert "AAAA3" in table and m.UI_STALE in table and m.UI_NOT_APPLICABLE in table
+    next(c for c in at.checkbox if c.label == m.UI_STATUS_STALE_ONLY).check().run()
+    assert m.UI_FRESH not in at.dataframe[0].value.to_string()           # fixed income (fresh) hidden
+    button(at, m.UI_IDS_SAVE).click().run()                              # missing ids listed, nothing typed
+    assert not at.exception and m.UI_IDS_NO_CHANGES in [w.value for w in at.warning]
+
+
+def test_dados_update_runs_collectors_with_summary(db_path, monkeypatch):
+    monkeypatch.setattr(collectors, "COLLECTORS", {
+        "prices": lambda c, s: CollectorResult("prices", added=5),
+        "cvm": lambda c, s: CollectorResult("cvm", failures=["arquivo.zip: falha de rede"])})
+    monkeypatch.setattr(collectors, "load_sources", lambda: {})
+    at = open_page("dados")
+    button(at, m.UI_UPDATE_ALL).click().run()
+    assert not at.exception
+    assert any("concluída com 1 falha(s)" in w.value for w in at.warning)   # leading ⚠ becomes the alert icon
+    table = at.dataframe[0].value.to_string()
+    assert "Preços" in table and "falha de rede" in table and m.UI_UPDATE_RESULT_FAIL in table
+    button(at, m.UI_UPDATE_ONE.format(label=m.UPDATE_LABELS["prices"])).click().run()
+    assert any("concluída sem falhas" in s.value for s in at.success)
+
+
+def test_dados_needs_review_document_assign_and_extract(db_path, tmp_path):
+    fill(db_path, example)
+    fill(db_path, lambda conn: documents.upload_and_process(conn, [("maio.pdf", pdf_bytes("maio de 2025"))]))
+    at = open_page("dados")
+    assert m.UI_DOC_STATUS_BADGES["needs_review"] in at.dataframe[-1].value.to_string()
+    assert m.UI_ASSIGN_TITLE in texts(at)
+    assert next(s for s in at.selectbox if s.label == m.UI_ASSIGN_ASSET).value      # first asset preselected
+    button(at, m.UI_ASSIGN_BUTTON).click().run()
+    assert not at.exception
+    assert any("pendente de extração" in s.value for s in at.success)
+    assert (tmp_path / "data" / "processed").is_dir()
+    assert m.UI_EXTRACT_PENDING.format(count=1) in texts(at)
+    button(at, m.UI_EXTRACT_BUTTON).click().run()
+    assert not at.exception
+    assert any("1 com falha" in w.value for w in at.warning)
+    assert m.UI_DOC_STATUS_BADGES["extraction_failed"] in at.dataframe[-2].value.to_string()
+
+
+# --- Revisão ------------------------------------------------------------------------------
+def needs_review(conn):
+    data = Path(inbox.DATA_DIR)
+    db.upsert_asset(conn, "GGRC11", "GGR", "fii", None)
+    path = data / "processed" / "GGRC11" / "2025-05.pdf"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(pdf_bytes("página 1", "Vacância financeira 150%"))
+    conn.execute("INSERT INTO documents (sha256, original_filename, asset_id, reference_month, status, "
+                 "stored_path, first_seen_at) VALUES ('h', 'ggrc.pdf', 1, '2025-05', 'extracted', "
+                 "'processed/GGRC11/2025-05.pdf', 't')")
+    for name, value in (("vacancy_financial", 150.0), ("delinquency", None)):
+        conn.execute("INSERT INTO indicators (asset_id, document_id, reference_month, name, value, unit, "
+                     "source_page, source_snippet, extracted_at) VALUES (1, 1, '2025-05', ?, ?, '%', 2, "
+                     "'Vacância financeira 150%', 't')", (name, value))
+    conn.commit()
+    validation.validate_pending(conn, {"range": {"vacancy_financial": {"min": 0, "max": 100}},
+                                       "required": {"fii": ["delinquency"]}})
+
+
+def test_revisao_empty_db(db_path):
+    at = open_page("revisao")
+    assert m.UI_REVIEW_NONE in [s.value for s in at.success]
+    assert at.metric[0].value == "0"
+
+
+def test_revisao_approve_correct_and_counter(db_path):
+    fill(db_path, needs_review)
+    at = open_page("revisao")
+    assert at.metric[0].value == "2"
+    assert "fora da faixa" in texts(at) and "ggrc.pdf" in texts(at)
+    assert at.get("image"), "source page image should be rendered"
+    button(at, m.UI_REVIEW_CORRECT).click().run()                       # empty value -> error, nothing saved
+    assert m.UI_REVIEW_CORRECT_EMPTY in [e.value for e in at.error]
+    button(at, m.UI_REVIEW_APPROVE).click().run()
+    assert not at.exception
+    assert m.REVIEW_APPROVED.format(id=1) in [s.value for s in at.success]
+    assert at.metric[0].value == "1"
+    assert button(at, m.UI_REVIEW_APPROVE).disabled                     # remaining one has no value
+    at.text_input[0].set_value("abc")
+    button(at, m.UI_REVIEW_CORRECT).click().run()
+    assert any("Valor inválido" in e.value for e in at.error)
+    at.text_input[0].set_value("1,5")
+    button(at, m.UI_REVIEW_CORRECT).click().run()
+    assert any("corrigido para 1,50%" in s.value for s in at.success)
+    assert m.UI_REVIEW_NONE in [s.value for s in at.success] and at.metric[0].value == "0"
+
+
+def test_revisao_reject(db_path):
+    fill(db_path, needs_review)
+    at = open_page("revisao")
+    button(at, m.UI_REVIEW_REJECT).click().run()
+    assert m.REVIEW_REJECTED.format(id=1) in [s.value for s in at.success] and at.metric[0].value == "1"
+
+
+# --- Análises -----------------------------------------------------------------------------
+def test_analises_empty_db(db_path):
+    at = open_page("analises")
+    body = texts(at)
+    assert m.UI_RANKING_EMPTY in body and m.UI_DRILL_NONE in body and m.UI_FI_NONE in body
+    button(at, m.UI_ANALYZE_BUTTON).click().run()
+    assert not at.exception and m.UI_ANALYZE_NO_ASSETS in [s.value for s in at.success]
+
+
+def test_analises_example_run_and_fixed_income_fields(db_path):
+    fill(db_path, example)
+    at = open_page("analises")
+    assert m.UI_SCORE_STATUS["not_analyzed"] in at.dataframe[0].value.to_string()
+    button(at, m.UI_ANALYZE_BUTTON).click().run()
+    assert not at.exception
+    assert any("Análise concluída" in s.value for s in at.success)
+    body = texts(at)
+    assert "Ações · 2 ativo(s)" in body and "Fundos" in body and m.UI_RANKING_NOTE in body
+    assert "não avaliado" in at.dataframe[0].value.to_string()
+    assert m.UI_SCORE_STATUS["unsupported_class"] in at.dataframe[3].value.to_string()
+    rating = next(t for t in at.text_input if t.label == m.UI_FI_RATING)
+    rating.set_value("XYZ")
+    button(at, m.UI_FI_SAVE).click().run()
+    assert any("não reconhecido" in e.value for e in at.error)
+    rating = next(t for t in at.text_input if t.label == m.UI_FI_RATING)
+    rating.set_value("AA+")
+    next(s for s in at.selectbox if s.label == m.UI_FI_FGC).set_value(True)
+    button(at, m.UI_FI_SAVE).click().run()
+    assert not at.exception and any("atualizados" in s.value for s in at.success)
+    conn = db.connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM positions WHERE credit_rating = 'AA+' AND fgc_covered = 1"
+                        ).fetchone()[0] == 1
+    conn.close()
+
+
+def test_analises_drill_down_with_history(db_path):
+    def fii(conn):
+        db.upsert_asset(conn, "FIIX11", "Fundo X", "fii", "Logistica")
+        conn.commit()
+        populate(conn)
+        analysis.run_all(conn, today=TODAY)                              # data is fresh on TODAY
+
+    fill(db_path, fii)
+    at = open_page("analises")
+    assert m.UI_DRILL_HISTORY_ONE in texts(at)
+    fill(db_path, lambda conn: analysis.run_all(conn, today=TODAY))
+    at = open_page("analises")
+    assert not at.exception
+    criteria = at.dataframe[1].value
+    sources = dict(zip(criteria[m.UI_COL_CRITERION], criteria[m.UI_COL_SOURCE_DOC]))
+    assert sources[m.CRITERION_LABELS["pvp"]] == "FIIX11-2025-06.pdf, p. 7"
+    assert len(at.get("vega_lite_chart")) == 2                          # criteria bars + score history
+    assert [x.value for x in at.metric][2] == m.UI_SCORE_STATUS["rated"]
+    button(at, m.UI_ANALYZE_BUTTON).click().run()                       # today: data is stale -> not rated
+    assert not at.exception and m.UI_SCORE_STATUS["not_rated"] in at.dataframe[0].value.to_string()
 
 
 # --- placeholders ----------------------------------------------------------------------

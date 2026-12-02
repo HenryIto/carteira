@@ -31,7 +31,23 @@ CHART = {
     "current": "#257de0",
     "target": "#9aa3ae",
     "budget": "#257de0",
+    "score": "#257de0",
+    "history": "#257de0",
 }
+
+# Status tones for table cells: translucent backgrounds readable in light and dark mode. Always paired
+# with an icon + text label in the cell itself (messages.py), so color is never the only signal.
+TONES = {
+    "ok": "rgba(46, 160, 67, 0.18)",
+    "warn": "rgba(210, 153, 34, 0.22)",
+    "block": "rgba(218, 54, 51, 0.20)",
+    "muted": "rgba(128, 128, 128, 0.14)",
+}
+
+
+def tone_css(tone: str | None) -> str:
+    """CSS for one table cell of the given tone ('' for none)."""
+    return f"background-color: {TONES[tone]}" if tone in TONES else ""
 
 CSS = """
 <style>

@@ -725,9 +725,6 @@ UI_PAGE_TITLES = {
 }
 UI_PLACEHOLDER = "Esta página chega nas próximas etapas. Por enquanto, use a linha de comando: {hint}"
 UI_PLACEHOLDER_HINTS = {
-    "dados": "carteira update, carteira status, carteira inbox",
-    "revisao": "carteira review",
-    "analises": "carteira analyze, carteira explain",
     "historico": "carteira historico",
     "backtest": "carteira backtest",
     "configuracoes": "arquivos em config/",
@@ -873,3 +870,200 @@ UI_SAVED = "✓ Recomendação #{id} gravada no histórico."
 UI_REPORT = "Gerar relatório HTML"
 UI_REPORT_DONE = "✓ Relatório gravado em {path}"
 UI_REPORT_DOWNLOAD = "Baixar relatório (HTML)"
+
+# Dados
+UI_DADOS_CAPTION = "Atualize cotações e dados oficiais, confira o que está desatualizado e envie relatórios em PDF."
+UI_TAB_UPDATE = "Atualizar"
+UI_TAB_STATUS = "Situação"
+UI_TAB_IDS = "CNPJ / código CVM"
+UI_TAB_UPLOAD = "Enviar PDFs"
+UI_TAB_DOCUMENTS = "Documentos"
+UI_UPDATE_HELP = ("Busca os dados nas fontes oficiais configuradas em config/sources.toml (o mesmo que "
+                  "'carteira update'). Pode levar alguns minutos.")
+UI_UPDATE_ALL = "Atualizar tudo"
+UI_UPDATE_ONE = "Só {label}"
+UI_UPDATE_RUNNING = "Atualizando dados…"
+UI_UPDATE_STEP = "{index}/{total} · {label}…"
+UI_UPDATE_DONE_OK = "✓ Atualização concluída sem falhas."
+UI_UPDATE_DONE_FAIL = "⚠ Atualização concluída com {count} falha(s). As demais fontes foram atualizadas."
+UI_UPDATE_UNKNOWN_SOURCE = "fonte desconhecida: {name}"
+UI_UPDATE_RESULT_OK = "✓ ok"
+UI_UPDATE_RESULT_FAIL = "⛔ falhou"
+UI_COL_SOURCE = "Fonte"
+UI_COL_ADDED = "Registros novos"
+UI_COL_RESULT = "Resultado"
+UI_COL_DETAILS = "Detalhes"
+UI_STATUS_HELP = "Limites configurados: preço {price_days} dias, relatório CVM {cvm_days} dias (config/carteira.json)."
+UI_STATUS_STALE_ONLY = "Só desatualizados"
+UI_STATUS_EMPTY = "Nenhum ativo cadastrado. Importe a carteira na página Carteira."
+UI_STATUS_NONE_MATCH = "Nenhum ativo corresponde ao filtro."
+UI_STATUS_SUMMARY_STALE = "⚠ {count} ativo(s) desatualizado(s). Use a aba Atualizar."
+UI_STATUS_SUMMARY_OK = "✓ Dados em dia."
+UI_COL_LAST_PRICE = "Último preço"
+UI_COL_LAST_CVM = "Último relatório CVM"
+UI_COL_LAST_INDICATOR = "Último indicador (mês)"
+UI_COL_SITUATION = "Situação"
+UI_FRESH = "✓ em dia"
+UI_STALE = "⚠ desatualizado"
+UI_NOT_APPLICABLE = "não se aplica"
+UI_NO_DATA = "sem dados"
+UI_IDS_HELP = ("Sem CNPJ (FIIs) ou sem CNPJ/código CVM (ações), os dados da CVM do ativo não são coletados. "
+               "Edite as células e salve. O código CVM vale só para ações.")
+UI_IDS_NONE = "✓ Todas as ações e FIIs têm identificadores para a CVM."
+UI_IDS_SAVE = "Salvar identificadores"
+UI_IDS_NO_CHANGES = "Nada a salvar: preencha o CNPJ ou o código CVM de algum ativo."
+UI_COL_CNPJ = "CNPJ"
+UI_COL_CVM_CODE = "Código CVM"
+UI_UPLOAD_HELP = ("Arraste relatórios gerenciais ou de resultados em PDF (até {limit} MB cada). Eles são gravados "
+                  "em data/inbox e processados na hora: o ativo é identificado pelo ticker ou CNPJ.")
+UI_UPLOAD_FILES = "Arquivos PDF"
+UI_UPLOAD_BUTTON = "Enviar e processar"
+UI_UPLOAD_RUNNING = "Processando PDFs…"
+UI_UPLOAD_INBOX_BUTTON = "Processar a pasta data/inbox"
+UI_UPLOAD_INBOX_EMPTY = "Nenhum PDF na pasta data/inbox."
+UI_UPLOAD_NOT_PDF_NAME = "só são aceitos arquivos .pdf"
+UI_UPLOAD_TOO_BIG = "arquivo maior que o limite de {limit} MB"
+UI_UPLOAD_BAD_MAGIC = "o conteúdo não é um PDF (não começa com %PDF-)"
+UI_UPLOAD_SKIPPED = "arquivo em uso; será processado na próxima vez"
+UI_UPLOAD_RESULTS = "Resultado por arquivo"
+UI_FILE_RESULT_LABELS = {
+    "identified": "✓ ativo identificado",
+    "needs_review": "⚠ revisão necessária",
+    "duplicate": "≈ duplicado (já recebido)",
+    "skipped": "⚠ não processado",
+    "rejected": "⛔ recusado",
+}
+UI_COL_FILE = "Arquivo"
+UI_COL_SAVED_AS = "Gravado como"
+UI_DOCS_FILTER = "Status"
+UI_DOCS_ALL = "Todos"
+UI_DOCS_EMPTY = "Nenhum documento recebido ainda. Envie PDFs na aba Enviar PDFs."
+UI_DOCS_NONE_MATCH = "Nenhum documento com este status."
+UI_DOC_STATUS_BADGES = {
+    "pending_extraction": "⏳ pendente de extração",
+    "needs_review": "⚠ revisão necessária",
+    "duplicate": "≈ duplicado",
+    "extracted": "✓ extraído",
+    "extraction_failed": "⛔ falha na extração",
+}
+UI_COL_ID = "Id"
+UI_COL_REFERENCE = "Referência"
+UI_COL_STATUS = "Status"
+UI_ASSIGN_TITLE = "Atribuir ativo a um documento em revisão"
+UI_ASSIGN_HELP = "O arquivo vai para data/processed/<TICKER>/ e fica pendente de extração."
+UI_ASSIGN_DOC = "Documento"
+UI_ASSIGN_ASSET = "Ativo correto"
+UI_ASSIGN_BUTTON = "Atribuir"
+UI_ASSIGN_NO_ASSETS = "Cadastre ativos (página Carteira) para poder atribuir documentos."
+UI_ASSIGN_DOC_NOT_FOUND = "Documento {id} não encontrado."
+UI_ASSIGN_NOT_REVIEW = "O documento {id} não está em revisão (status: {status})."
+UI_ASSIGN_ASSET_NOT_FOUND = "Ativo não encontrado (é preciso um ativo com ticker)."
+UI_ASSIGN_FILE_MISSING = "Arquivo do documento não encontrado em data/{path}."
+UI_ASSIGN_DONE = "{name} atribuído a {ticker}; pendente de extração."
+UI_EXTRACT_TITLE = "Extração de indicadores"
+UI_EXTRACT_PENDING = "{count} documento(s) pendente(s) de extração."
+UI_EXTRACT_BUTTON = "Extrair indicadores dos pendentes"
+UI_EXTRACT_RUNNING = "Extraindo e validando indicadores…"
+UI_EXTRACT_SUMMARY = ("{total} documento(s) processado(s): {extracted} extraído(s), {failed} com falha. "
+                      "Indicadores: {valid} válido(s), {needs_review} para revisão.")
+UI_EXTRACT_REVIEW_LINK = "Revisar indicadores"
+
+# Revisão
+UI_REVISAO_CAPTION = ("Indicadores que a validação automática barrou. Confira o número na página do PDF e aprove, "
+                      "rejeite ou corrija. Só indicadores válidos ou aprovados entram na análise.")
+UI_REVIEW_COUNT = "Para revisar"
+UI_REVIEW_NONE = "✓ Nenhum indicador para revisar."
+UI_REVIEW_SELECT = "Indicador em revisão"
+UI_REVIEW_OPTION = "#{id} · {ticker} · {reference} · {name}"
+UI_REVIEW_VALUE = "Valor extraído"
+UI_REVIEW_ISSUES = "Problemas encontrados"
+UI_REVIEW_ISSUE_ITEM = "⚠ {issue}"
+UI_REVIEW_NO_ISSUES = "Nenhum problema registrado."
+UI_REVIEW_SOURCE = "Origem: {document}, página {page}"
+UI_REVIEW_SNIPPET = "Trecho de origem"
+UI_REVIEW_APPROVE = "Aprovar"
+UI_REVIEW_REJECT = "Rejeitar"
+UI_REVIEW_CORRECT_VALUE = "Valor correto"
+UI_REVIEW_CORRECT_HELP = "Use vírgula ou ponto para decimais. O valor extraído original fica guardado para auditoria."
+UI_REVIEW_CORRECT = "Corrigir e aprovar"
+UI_REVIEW_CORRECT_EMPTY = "Informe o valor correto."
+UI_REVIEW_PAGE_TITLE = "Página do PDF"
+UI_REVIEW_PAGE_CAPTION = "{document} · página {page}"
+UI_REVIEW_PAGE_MISSING = "Página do PDF indisponível (arquivo não encontrado, página ausente ou PDF ilegível)."
+UI_COL_MONTH = "Mês"
+UI_COL_INDICATOR = "Indicador"
+UI_COL_ISSUES = "Problemas"
+UI_COL_DOCUMENT = "Documento"
+UI_COL_PAGE = "Página"
+UI_COL_SNIPPET = "Trecho"
+
+# Análises
+UI_ANALISES_CAPTION = "Notas de 0 a 10 por classe, calculadas localmente com as regras de config/analysts/."
+UI_ANALYZE_BUTTON = "Rodar análise"
+UI_ANALYZE_RUNNING = "Analisando ativos…"
+UI_ANALYZE_DONE = "✓ Análise concluída: {count} ativo(s) avaliado(s)."
+UI_ANALYZE_NO_ASSETS = "Nenhum ativo de ações, FIIs ou renda fixa para analisar."
+UI_TAB_RANKING = "Ranking"
+UI_TAB_DRILL = "Detalhe do ativo"
+UI_TAB_FI_FIELDS = "Renda fixa: campos manuais"
+UI_RANKING_EMPTY = "Nenhum ativo cadastrado. Importe a carteira na página Carteira."
+UI_RANKING_NOTE = ("As notas são apoio à decisão, baseadas apenas em fundamentos (relatórios gerenciais, "
+                   "demonstrações da CVM, preços e taxas oficiais), sem notícias nem opiniões. A cobertura mostra "
+                   "quanto do peso dos critérios tinha dados válidos: nota com cobertura baixa merece menos "
+                   "confiança. " + ANALYZE_PLACEHOLDER)
+UI_RANKING_TITLE = "{class_name} · {count} ativo(s)"
+UI_RANKING_LAST_RUN = "Última análise: #{run} em {date}"
+UI_CLASS_NAMES_PLURAL = {"stock": "Ações", "fii": "FIIs", "fixed_income": "Renda fixa", "fund": "Fundos"}
+UI_COL_RANK = "#"
+UI_COL_ALERTS = "Alertas"
+UI_SCORE_STATUS = {
+    "rated": "✓ avaliado",
+    "not_rated": "⚠ não avaliado: dados insuficientes (cobertura abaixo do mínimo)",
+    "no_criteria_set": "⚠ não avaliado: sem critérios para o setor",
+    "unsupported_sector": "⚠ não avaliado: setor ainda não suportado",
+    "unsupported_class": "⚠ não avaliado: tipo de ativo ainda não suportado",
+    "not_analyzed": "○ não avaliado: análise ainda não executada",
+}
+UI_ALERT_SHORT_BLOCK = "⛔ {text}"
+UI_ALERT_SHORT_WARN = "⚠ {text}"
+UI_NO_ALERTS = "✓ nenhum"
+UI_DRILL_SELECT = "Ativo"
+UI_DRILL_NONE = "Nenhum ativo analisado ainda. Clique em Rodar análise."
+UI_DRILL_HEADER = "Análise #{run} de {date} · critérios: {criteria_set} · config {config_hash}"
+UI_CARD_SCORE = "Nota"
+UI_CARD_COVERAGE = "Cobertura"
+UI_CARD_STATUS = "Situação"
+UI_DRILL_CRITERIA = "Critérios"
+UI_DRILL_NO_CRITERIA = "Nenhum critério calculado para este ativo."
+UI_DRILL_NO_SET = "O setor '{sector}' não tem conjunto de critérios na configuração do analista."
+UI_DRILL_CHART_TITLE = "Nota por critério (0 a 10)"
+UI_DRILL_ALERTS = "Alertas"
+UI_DRILL_HISTORY = "Nota total ao longo das análises"
+UI_DRILL_HISTORY_ONE = "O gráfico aparece quando o ativo tiver nota em pelo menos duas análises."
+UI_COL_CRITERION = "Critério"
+UI_COL_VALUE_USED = "Valor usado"
+UI_COL_WEIGHT = "Peso"
+UI_COL_SOURCE_DOC = "Fonte (documento)"
+UI_COL_SOURCE_NOTE = "Números e fontes usados"
+UI_COL_RUN = "Análise"
+UI_SOURCE_DOC = "{document}, p. {page}"
+UI_SOURCE_NONE = "dados de mercado / CVM (ver detalhe)"
+UI_FI_HELP = ("Rating de crédito, cobertura do FGC e liquidez não vêm de fontes oficiais: informe-os aqui "
+              "(o mesmo que 'carteira set-fi'). Sem eles, os critérios correspondentes ficam sem dado.")
+UI_FI_NONE = "Nenhuma posição de renda fixa importada."
+UI_FI_SELECT = "Posição"
+UI_FI_RATING = "Rating de crédito"
+UI_FI_RATING_HELP = "Ex.: AAA, AA+, brA-. Em branco = não alterar."
+UI_FI_FGC = "Coberto pelo FGC"
+UI_FI_LIQUIDITY = "Liquidez"
+UI_FI_UNCHANGED = "— (não informado / não alterar)"
+UI_FI_SAVE = "Salvar campos"
+UI_FI_NOTHING = "Nada a alterar: informe rating, FGC e/ou liquidez."
+UI_FI_BAD_RATING = "rating '{value}' não reconhecido; use a escala {allowed} (com +/- ou prefixo br, se quiser)"
+UI_FI_BAD_LIQUIDITY = "liquidez inválida: '{value}'"
+UI_FI_ANALYZE_HINT = "Rode a análise de novo para que a nota use os novos valores."
+UI_COL_RATING = "Rating"
+UI_COL_FGC = "FGC"
+UI_COL_LIQUIDITY = "Liquidez"
+UI_COL_AS_OF = "Posição de"
+

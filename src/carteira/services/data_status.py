@@ -19,6 +19,7 @@ class StatusRow:
     cvm_applicable: bool
     price_stale: bool
     cvm_stale: bool
+    last_indicator: str | None = None    # latest reference month (YYYY-MM) of an extracted indicator
 
     @property
     def stale(self) -> bool:
@@ -58,11 +59,19 @@ def status(conn: sqlite3.Connection, today: date | None = None, price_days: int 
         "(SELECT MAX(date) FROM prices WHERE asset_id = a.id) AS last_price, "
         "NULLIF(MAX(COALESCE((SELECT MAX(reference_date) FROM fii_monthly WHERE asset_id = a.id), ''), "
         "    COALESCE((SELECT MAX(reference_date) FROM company_statements WHERE asset_id = a.id), '')), '') "
-        "AS last_cvm "
+        "AS last_cvm, "
+        "(SELECT MAX(reference_month) FROM indicators WHERE asset_id = a.id) AS last_indicator "
         "FROM assets a ORDER BY a.asset_class, label"):
         price_ok = a["asset_class"] != "fixed_income"
         cvm_ok = a["asset_class"] in ("stock", "fii")
         rows.append(StatusRow(a["label"], a["asset_class"], a["last_price"], a["last_cvm"], price_ok, cvm_ok,
                               is_stale(a["last_price"], price_days, price_ok),
-                              is_stale(a["last_cvm"], cvm_days, cvm_ok)))
+                              is_stale(a["last_cvm"], cvm_days, cvm_ok), a["last_indicator"]))
     return DataStatus(tuple(rows), price_days, cvm_days)
+
+
+def filter_rows(rows: tuple[StatusRow, ...] | list[StatusRow], asset_classes: list[str] | None = None,
+                stale_only: bool = False) -> list[StatusRow]:
+    """Keep rows of the given classes (all when empty), optionally only the stale ones."""
+    return [r for r in rows if (not asset_classes or r.asset_class in asset_classes)
+            and (not stale_only or r.stale)]

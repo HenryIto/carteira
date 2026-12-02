@@ -17,15 +17,20 @@ class AlertItem:
     blocking: bool                       # excludes the asset from contributions (config/allocation.toml)
 
 
+def blocking_codes() -> set[str]:
+    """Alert codes that exclude an asset from contributions (empty if the config cannot be read)."""
+    try:
+        return set(allocation.load_config().blocking_alerts)
+    except allocation.AllocationError:
+        return set()
+
+
 def top_alerts(conn: sqlite3.Connection, limit: int = 5) -> list[AlertItem]:
     """Alerts of the latest score of each asset with a position or flagged as candidate.
 
     Blocking alerts first, then by asset label.
     """
-    try:
-        blocking = set(allocation.load_config().blocking_alerts)
-    except allocation.AllocationError:
-        blocking = set()
+    blocking = blocking_codes()
     rows = conn.execute(
         "SELECT COALESCE(a.ticker, a.name) AS label, a.asset_class, al.code, al.message "
         "FROM assets a "

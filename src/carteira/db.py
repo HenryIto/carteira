@@ -407,6 +407,16 @@ def get_stale_thresholds(config_file: Path | None = None) -> tuple[int, int]:
             int(cfg.get("stale_cvm_days", DEFAULT_STALE_CVM_DAYS)))
 
 
+DEFAULT_UPLOAD_MAX_MB = 25
+
+
+def get_upload_max_bytes(config_file: Path | None = None) -> int:
+    """Size limit of a PDF uploaded through the web UI ('upload_max_mb' in config/carteira.json)."""
+    config_file = CONFIG_FILE if config_file is None else config_file
+    cfg = json.loads(config_file.read_text(encoding="utf-8")) if config_file.exists() else {}
+    return max(1, int(cfg.get("upload_max_mb", DEFAULT_UPLOAD_MAX_MB))) * 1024 * 1024
+
+
 # --- assets / positions -----------------------------------------------------
 def upsert_asset(
     conn: sqlite3.Connection,

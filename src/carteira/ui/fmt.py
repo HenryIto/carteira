@@ -39,3 +39,29 @@ def class_label(asset_class: str | None) -> str:
 
 def yes_no(flag: bool) -> str:
     return m.UI_YES if flag else m.UI_NO
+
+
+def month(text: str | None) -> str:
+    """'2025-05' -> '05/2025' (or '—')."""
+    if not text or len(text) < 7:
+        return m.UI_NONE
+    return f"{text[5:7]}/{text[:4]}"
+
+
+def day(iso: str | None, applicable: bool = True) -> str:
+    """Date cell of a status table: 'não se aplica', 'sem dados' or '02/12/2026'."""
+    if not applicable:
+        return m.UI_NOT_APPLICABLE
+    return m.UI_NO_DATA if not iso else m.format_date(iso)
+
+
+def indicator(value: float | None, unit: str | None) -> str:
+    return m.format_indicator(value, unit)
+
+
+def indicator_name(key: str) -> str:
+    return m.INDICATOR_LABELS.get(key, key)
+
+
+def criterion_name(key: str) -> str:
+    return m.CRITERION_LABELS.get(key, key)

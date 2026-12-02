@@ -13,7 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import allocation, collectors, db, inbox, messages, report, validation
-from .services import candidates, contribution, data_status, importing, portfolio
+from .services import candidates, contribution, data_status, identifiers, importing, portfolio
 from .services import targets as targets_service
 from .ui import context as ui_context
 from .analysis import runner as analysis_runner
@@ -126,28 +126,7 @@ def cmd_update(args: argparse.Namespace, conn) -> int:
 
 
 def cmd_set_id(args: argparse.Namespace, conn) -> int:
-    if args.cnpj is None and args.cvm_code is None:
-        print(messages.ERR_PREFIX.format(message=messages.SET_ID_NOTHING))
-        return 1
-    try:
-        if args.cnpj is not None:
-            db.normalize_cnpj(args.cnpj)
-    except ValueError:
-        print(messages.ERR_PREFIX.format(message=messages.ERR_INVALID_CNPJ.format(value=args.cnpj)))
-        return 1
-    try:
-        if args.cvm_code is not None:
-            db.normalize_cvm_code(args.cvm_code)
-    except ValueError:
-        print(messages.ERR_PREFIX.format(message=messages.ERR_INVALID_CVM_CODE.format(value=args.cvm_code)))
-        return 1
-    try:
-        db.set_asset_ids(conn, args.ticker, args.cnpj, args.cvm_code)
-    except LookupError:
-        print(messages.ERR_PREFIX.format(message=messages.ERR_UNKNOWN_TICKER.format(ticker=args.ticker)))
-        return 1
-    print(messages.SET_ID_DONE.format(ticker=args.ticker))
-    return 0
+    return _print_outcome(identifiers.set_ids(conn, args.ticker, args.cnpj, args.cvm_code))
 
 
 def status_rows(conn, today: date, price_days: int, cvm_days: int) -> list[list[str]]:
