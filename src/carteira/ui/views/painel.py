@@ -20,6 +20,7 @@ if not steps.complete:
     with st.container(border=True):
         st.subheader(m.UI_STEPS_TITLE)
         st.caption(m.UI_STEPS_CAPTION.format(done=steps.done_count, total=len(steps.steps)))
+        st.page_link("views/tutorial.py", label=m.UI_STEPS_TUTORIAL_LINK, icon=":material/school:")
         for step in steps.steps:
             left, mid, right = st.columns([5, 2, 2], vertical_alignment="center")
             left.markdown(m.UI_STEP_LABELS[step.key])

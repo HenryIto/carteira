@@ -22,7 +22,7 @@ from test_services_data import pdf_bytes
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "carteira" / "ui" / "app.py"
 EXAMPLE = ROOT / "data" / "example_portfolio.csv"
-PAGES = ("painel", "carteira", "dados", "revisao", "analises", "aporte", "historico", "backtest", "configuracoes",
+PAGES = ("painel", "tutorial", "carteira", "dados", "revisao", "analises", "aporte", "historico", "backtest", "configuracoes",
          "ajuda")
 
 
@@ -375,7 +375,7 @@ def test_analises_drill_down_with_history(db_path):
 
 
 # --- every page: empty DB, example data, error scenario --------------------------------------
-NO_DB_PAGES = ("configuracoes", "ajuda")
+NO_DB_PAGES = ("configuracoes", "ajuda", "tutorial")
 
 
 @pytest.mark.parametrize("scenario", ["empty", "example", "error"])
@@ -579,6 +579,31 @@ def test_ajuda_has_disclaimer_and_rules(db_path):
     at = open_page("ajuda")
     body = texts(at)
     assert "não** é recomendação" in body and "notícias" in body and "Cobertura" in body
+
+
+# --- Tutorial -------------------------------------------------------------------------------------
+def test_tutorial_covers_every_page_and_links_to_real_pages(db_path):
+    at = open_page("tutorial")
+    body = texts(at)
+    assert m.UI_TUTORIAL_ROUTINE_TITLE in body and m.UI_TUTORIAL_STUCK_TITLE in body
+    assert set(m.UI_TUTORIAL_PAGES) == set(PAGES) - {"tutorial"}
+    assert [x.label for x in at.expander] == [m.UI_PAGE_TITLES[p] for p in m.UI_TUTORIAL_PAGES]
+    linked = ([p for p, _ in m.UI_TUTORIAL_FLOW] + [p for p, _ in m.UI_TUTORIAL_FIRST_STEPS]
+              + [p for p, _ in m.UI_TUTORIAL_ROUTINE_STEPS] + [p for *_, p in m.UI_TUTORIAL_STUCK])
+    for page in linked:
+        assert (APP.parent / "views" / f"{page}.py").exists(), page
+    # button/tab names the tutorial quotes must match the real labels
+    for label in (m.UI_TAB_IMPORT, m.UI_TAB_TARGETS, m.UI_TARGETS_SAVE, m.UI_TAB_CANDIDATES, m.UI_TAB_IDS,
+                  m.UI_TAB_UPDATE, m.UI_UPDATE_ALL, m.UI_TAB_UPLOAD, m.UI_UPLOAD_BUTTON, m.UI_REVIEW_APPROVE,
+                  m.UI_REVIEW_CORRECT, m.UI_REVIEW_REJECT, m.UI_ANALYZE_BUTTON, m.UI_TAB_RANKING, m.UI_TAB_DRILL,
+                  m.UI_APORTE_CALC, m.UI_LINES_TITLE, m.UI_SAVE, m.UI_TAB_DOCUMENTS, m.UI_EXTRACT_BUTTON):
+        assert f"**{label}**" in body, label
+
+
+def test_painel_links_to_tutorial_while_setup_is_incomplete(db_path):
+    at = open_page()
+    assert any(m.UI_STEPS_TUTORIAL_LINK in str(x.proto) for x in at.get("page_link"))
+
 
 # --- theme / launcher -------------------------------------------------------------------
 def test_streamlit_config_is_local_and_matches_style():

@@ -17,6 +17,7 @@ from carteira.ui import context, style, widgets  # noqa: E402
 
 PAGES = [  # (view file, material icon); order = sidebar order
     ("painel", ":material/dashboard:"),
+    ("tutorial", ":material/school:"),
     ("carteira", ":material/account_balance_wallet:"),
     ("dados", ":material/database:"),
     ("revisao", ":material/fact_check:"),

@@ -714,6 +714,7 @@ UI_SIDEBAR_LOCAL = "Execução 100% local · sem IA · sem serviços externos"
 UI_SIDEBAR_DB = "Banco de dados: {path}"
 UI_PAGE_TITLES = {
     "painel": "Painel",
+    "tutorial": "Tutorial",
     "carteira": "Carteira",
     "dados": "Dados",
     "revisao": "Revisão",
@@ -1086,6 +1087,7 @@ UI_STEP_LABELS = {
     "recommendation": "Gerar a primeira recomendação de aporte",
 }
 UI_STEP_GO = "Abrir {page}"
+UI_STEPS_TUTORIAL_LINK = "Perdido? Veja o tutorial passo a passo"
 
 # Histórico
 UI_HIST_CAPTION = ("Recomendações gravadas. O conteúdo é remontado apenas com os dados guardados no momento "
@@ -1305,6 +1307,91 @@ CFG_BACKUP_NOT_FOUND = "cópia de segurança não encontrada: {id}"
 CFG_BACKUP_EMPTY = "a cópia de segurança {id} não tem arquivos editáveis"
 CFG_RESTORE_INVALID = "nada foi restaurado: {path} na cópia é inválido ({errors})"
 CFG_RESTORED = "✓ Cópia {id} restaurada ({files}). Versão anterior guardada em config/backups/{backup}/"
+
+# Tutorial
+UI_TUTORIAL_CAPTION = "Um roteiro passo a passo: o que fazer, em que ordem e em qual página."
+UI_TUTORIAL_INTRO = ("Não precisa usar todas as páginas. O uso normal é sempre o mesmo caminho, da esquerda "
+                     "para a direita. O resto é opcional ou só para conferir.")
+UI_TUTORIAL_FLOW_TITLE = "O caminho principal"
+UI_TUTORIAL_FLOW = [  # (page, what you do there), in order
+    ("carteira", "o que você tem e quanto quer de cada classe"),
+    ("dados", "buscar cotações, dados da CVM e enviar PDFs"),
+    ("revisao", "conferir números que pareceram estranhos"),
+    ("analises", "dar nota de 0 a 10 a cada ativo"),
+    ("aporte", "dividir o dinheiro novo entre os ativos"),
+]
+UI_TUTORIAL_FLOW_STEP = "**{n}. {page}**"
+UI_TUTORIAL_GO = "Abrir {page}"
+UI_TUTORIAL_FIRST_TITLE = "Primeira vez (configuração, feita uma vez só)"
+UI_TUTORIAL_FIRST_STEPS = [  # (page, instruction)
+    ("carteira", "Aba **Importar CSV**: envie o arquivo com as suas posições (formato em docs/csv_format.md). "
+                 "Confira o resultado na aba **Posições**."),
+    ("carteira", "Aba **Metas**: digite o percentual de cada classe (ações, FIIs, renda fixa…) até a soma "
+                 "dar **100%** e clique em **Salvar metas**."),
+    ("carteira", "Opcional, aba **Candidatos**: adicione ativos que você ainda não tem, mas aceitaria comprar."),
+    ("dados", "Aba **CNPJ / código CVM**: preencha os identificadores que faltarem. Sem eles o app não "
+              "consegue buscar os dados oficiais do ativo."),
+]
+UI_TUTORIAL_ROUTINE_TITLE = "A cada aporte (rotina de 5 minutos)"
+UI_TUTORIAL_ROUTINE_STEPS = [  # (page, instruction)
+    ("dados", "Aba **Atualizar** → **Atualizar tudo**. Pode levar alguns minutos. Depois, a aba **Situação** "
+              "deve mostrar ✓ dados em dia."),
+    ("dados", "Chegou relatório gerencial novo (PDF)? Aba **Enviar PDFs** → arraste os arquivos → "
+              "**Enviar e processar**."),
+    ("revisao", "Se houver indicadores para revisar, compare o número com a página do PDF mostrada ao lado e "
+                "clique em **Aprovar**, **Corrigir e aprovar** ou **Rejeitar**."),
+    ("analises", "Clique em **Rodar análise**. Veja o **Ranking**; para entender uma nota, use a aba "
+                 "**Detalhe do ativo**."),
+    ("aporte", "Digite o valor (ex.: 1.500,00) → **Calcular**. Leia as **Compras recomendadas** e o motivo de "
+               "cada uma. Gostou? **Salvar recomendação** guarda tudo no Histórico."),
+]
+UI_TUTORIAL_ROUTINE_NOTE = ("O app só recomenda: nenhuma ordem é enviada e nada é vendido. As compras você faz na "
+                            "sua corretora, se concordar.")
+UI_TUTORIAL_PAGES_TITLE = "Para que serve cada página"
+UI_TUTORIAL_PAGES = {  # page -> (what it is for, when to open it)
+    "painel": ("Resumo: valor da carteira, alocação atual × meta, alertas e a última recomendação.",
+               "Sempre que abrir o app. Ele avisa se algo está desatualizado."),
+    "carteira": ("Suas posições, as metas por classe e os candidatos a compra.",
+                 "Na primeira vez e quando comprar/vender algo (importe o CSV de novo) ou mudar as metas."),
+    "dados": ("Busca cotações, demonstrações da CVM e taxas; recebe os PDFs dos relatórios.",
+              "Antes de cada aporte."),
+    "revisao": ("Fila de números lidos dos PDFs que a validação automática barrou.",
+                "Quando o Painel ou a página Dados indicar itens pendentes."),
+    "analises": ("Calcula a nota de 0 a 10 de cada ativo e mostra de onde veio cada número.",
+                 "Antes de cada aporte, depois de atualizar os dados."),
+    "aporte": ("Divide o valor do aporte entre classes e ativos e explica cada decisão.",
+               "Quando tiver dinheiro novo para investir."),
+    "historico": ("Recomendações salvas, com os números da época. Permite comparar duas.",
+                  "Opcional: para rever uma decisão passada ou baixar o relatório."),
+    "backtest": ("Testa as regras de nota com dados antigos (teste de sanidade, não promessa de retorno).",
+                 "Opcional e avançado: pode ignorar no começo."),
+    "configuracoes": ("Pesos, limites e parâmetros das análises e do aporte, com cópia de segurança.",
+                      "Opcional e avançado: os valores padrão funcionam para começar."),
+    "ajuda": ("Explica os conceitos: nota, cobertura, validação, de onde vêm os dados.",
+              "Quando quiser entender o porquê de algum número."),
+}
+UI_TUTORIAL_WHAT = "**Para que serve:** {text}"
+UI_TUTORIAL_WHEN = "**Quando usar:** {text}"
+UI_TUTORIAL_STUCK_TITLE = "Travou? Problemas comuns"
+UI_TUTORIAL_STUCK = [  # (symptom, what to do, page)
+    ("Aviso de **dados desatualizados**.",
+     "Página Dados, aba **Atualizar** → **Atualizar tudo**.", "dados"),
+    ("Ativo aparece como **não avaliado: dados insuficientes**.",
+     "Faltam dados recentes para os critérios. Atualize os dados, envie o relatório gerencial em PDF e "
+     "confira na aba **CNPJ / código CVM** se o ativo tem identificador.", "dados"),
+    ("A **soma das metas** não dá 100%.",
+     "Página Carteira, aba **Metas**: ajuste até aparecer ✓ Soma: 100%.", "carteira"),
+    ("O aporte foi quase todo para **reserva**.",
+     "Não havia ativo elegível na classe (nota ou cobertura abaixo do mínimo, ou alerta que bloqueia). "
+     "Rode a análise de novo depois de atualizar os dados, ou adicione candidatos na página Carteira.",
+     "analises"),
+    ("Um PDF ficou **sem atribuição** ou com **falha na extração**.",
+     "Página Dados, aba **Documentos**: atribua o PDF ao ativo certo e clique em **Extrair indicadores dos "
+     "pendentes**. Se a falha disser \"nenhum extrator\", o app ainda não conhece o layout daquele gestor.",
+     "dados"),
+]
+UI_TUTORIAL_STUCK_ITEM = "⚠ {symptom}  \n→ {fix}"
+UI_TUTORIAL_MORE = "Quer entender os conceitos por trás das notas? Veja a página Ajuda."
 
 # Ajuda
 UI_HELP_CAPTION = "Como o app funciona, em linguagem simples."
