@@ -1,0 +1,56 @@
+# Deterministic detection rules for `carteira inbox`. No AI: plain regexes and keywords.
+# Only the first 2 pages of each PDF are read. Matching is case-insensitive unless noted.
+
+[reference_month]
+# Tried in order; the first match wins. Groups: month (number or pt-BR name) and year.
+patterns = [
+  '(?P<month>janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*(?:de|/|-)?\s*(?P<year>20\d{2})',
+  '(?<![\d/])(?P<month>0[1-9]|1[0-2])/(?P<year>20\d{2})',
+  '(?P<year>20\d{2})-(?P<month>0[1-9]|1[0-2])(?!\d)',
+]
+
+[[manager]]
+# `name` is stored; `pattern` is a regex searched in the text.
+name = "Kinea"
+pattern = 'kinea'
+
+[[manager]]
+name = "XP Asset"
+pattern = 'xp\s+(asset|investimentos)'
+
+[[manager]]
+name = "Vinci Partners"
+pattern = 'vinci\s+(partners|real\s+estate|capital)'
+
+[[manager]]
+name = "BTG Pactual"
+pattern = 'btg\s+pactual'
+
+[[manager]]
+name = "Hedge Investments"
+pattern = 'hedge\s+investments'
+
+[[manager]]
+name = "Capitânia"
+pattern = 'capit[âa]nia'
+
+[[manager]]
+name = "Rio Bravo"
+pattern = 'rio\s+bravo'
+
+[[manager]]
+name = "Hectare"
+pattern = 'hectare'
+
+[[doc_type]]
+# First matching entry wins (optional metadata).
+name = "management_report"
+pattern = 'relat[óo]rio\s+gerencial'
+
+[[doc_type]]
+name = "earnings_release"
+pattern = 'release\s+de\s+resultados?|divulga[çc][ãa]o\s+de\s+resultados?'
+
+[[doc_type]]
+name = "monthly_report"
+pattern = 'informe\s+mensal'

@@ -118,6 +118,36 @@ STATUS_STALE = "desatualizado"
 STATUS_SUMMARY_STALE = "{count} ativo(s) com dados desatualizados. Rode 'update'."
 STATUS_SUMMARY_OK = "Dados em dia."
 
+# --- inbox / watch / documents -----------------------------------------------
+CLI_HELP_INBOX = "processa uma vez os PDFs da pasta data/inbox"
+CLI_HELP_WATCH = "monitora a pasta data/inbox periodicamente (Ctrl+C para parar)"
+CLI_HELP_DOCUMENTS = "lista os documentos recebidos, com status e ativo"
+CLI_HELP_STATUS_FILTER = "filtra por status ({allowed})"
+INBOX_REASON_ENCRYPTED = "PDF protegido por senha"
+INBOX_REASON_NO_PAGES = "PDF sem páginas"
+INBOX_REASON_UNREADABLE = "PDF corrompido ou ilegível ({detail})"
+INBOX_REASON_NO_TEXT = "PDF sem texto extraível nas primeiras páginas (talvez digitalizado)"
+INBOX_REASON_NO_MATCH = "nenhum ativo cadastrado foi identificado (ticker ou CNPJ)"
+INBOX_REASON_MULTIPLE = "mais de um ativo identificado: {tickers}"
+INBOX_EMPTY = "Nenhum PDF na caixa de entrada."
+INBOX_SUMMARY = ("{total} arquivo(s) processado(s): {identified} identificado(s), "
+                 "{needs_review} para revisão, {duplicates} duplicado(s).")
+INBOX_SKIPPED = "  Não foi possível mover (em uso?), tentará novamente: {name}"
+WATCH_START = "Monitorando {path} a cada {seconds}s. Ctrl+C para parar."
+WATCH_STOP = "Monitoramento encerrado."
+DOCS_EMPTY = "Nenhum documento."
+HDR_ID = "Id"
+HDR_FILE = "Arquivo"
+HDR_ASSET = "Ativo"
+HDR_STATUS = "Status"
+HDR_REFERENCE = "Referência"
+HDR_REASON = "Motivo"
+DOC_STATUS_LABELS = {
+    "pending_extraction": "pendente de extração",
+    "needs_review": "revisão necessária",
+    "duplicate": "duplicado",
+}
+
 
 # --- Formatting helpers -----------------------------------------------------
 def format_brl(cents: int) -> str:

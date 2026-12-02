@@ -122,6 +122,25 @@ CREATE TABLE IF NOT EXISTS company_statements (
     source_rows TEXT NOT NULL,
     PRIMARY KEY (asset_id, reference_date, period_type)
 );
+
+-- PDF inbox. A duplicate gets its own row (status 'duplicate') pointing at the file kept in
+-- processed/duplicates/; only non-duplicate rows are unique per hash.
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    original_filename TEXT NOT NULL,
+    asset_id INTEGER REFERENCES assets (id),
+    manager TEXT,
+    doc_type TEXT,
+    reference_month TEXT,                -- YYYY-MM
+    status TEXT NOT NULL
+        CHECK (status IN ('pending_extraction', 'needs_review', 'duplicate')),
+    reason TEXT,                         -- why it needs review
+    stored_path TEXT NOT NULL,           -- relative to the data folder, '/' separators
+    first_seen_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_documents_sha256
+    ON documents (sha256) WHERE status != 'duplicate';
 """
 
 
@@ -192,6 +211,16 @@ def set_asset_ids(conn: sqlite3.Connection, ticker: str, cnpj: str | None,
         if cvm_code is not None:
             conn.execute("UPDATE assets SET cvm_code = ? WHERE id = ?",
                          (normalize_cvm_code(cvm_code), row["id"]))
+
+
+DEFAULT_POLL_SECONDS = 30
+
+
+def get_poll_seconds(config_file: Path | None = None) -> int:
+    """Inbox polling interval ('inbox_poll_seconds' in config/carteira.json)."""
+    config_file = CONFIG_FILE if config_file is None else config_file
+    cfg = json.loads(config_file.read_text(encoding="utf-8")) if config_file.exists() else {}
+    return max(1, int(cfg.get("inbox_poll_seconds", DEFAULT_POLL_SECONDS)))
 
 
 DEFAULT_STALE_PRICE_DAYS = 7

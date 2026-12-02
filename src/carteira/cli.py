@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from . import collectors, db, importer, messages
+from . import collectors, db, importer, inbox, messages
 
 
 def _pct(part: int, total: int) -> Decimal:
@@ -192,6 +193,51 @@ def cmd_status(args: argparse.Namespace, conn, today: date | None = None) -> int
     return 0
 
 
+def _print_inbox_summary(summary: inbox.Summary) -> None:
+    if summary.total == 0 and not summary.skipped:
+        print(messages.INBOX_EMPTY)
+        return
+    if summary.total:
+        print(messages.INBOX_SUMMARY.format(
+            total=summary.total, identified=summary.identified,
+            needs_review=summary.needs_review, duplicates=summary.duplicates))
+    for name in summary.skipped:
+        print(messages.INBOX_SKIPPED.format(name=name))
+
+
+def cmd_inbox(args: argparse.Namespace, conn) -> int:
+    _print_inbox_summary(inbox.process_inbox(conn))
+    return 0
+
+
+def cmd_watch(args: argparse.Namespace, conn, sleep=time.sleep) -> int:
+    seconds = db.get_poll_seconds()
+    print(messages.WATCH_START.format(path=inbox.DATA_DIR / "inbox", seconds=seconds))
+    try:
+        while True:
+            summary = inbox.process_inbox(conn)
+            if summary.total or summary.skipped:
+                _print_inbox_summary(summary)
+            sleep(seconds)
+    except KeyboardInterrupt:
+        print(messages.WATCH_STOP)
+    return 0
+
+
+def cmd_documents(args: argparse.Namespace, conn) -> int:
+    docs = inbox.list_documents(conn, args.status)
+    if not docs:
+        print(messages.DOCS_EMPTY)
+        return 0
+    print("\n".join(_table(
+        [messages.HDR_ID, messages.HDR_FILE, messages.HDR_ASSET, messages.HDR_REFERENCE,
+         messages.HDR_STATUS, messages.HDR_REASON],
+        [[str(d["id"]), d["original_filename"], d["ticker"] or messages.STATUS_NOT_APPLICABLE,
+          d["reference_month"] or messages.STATUS_NOT_APPLICABLE,
+          messages.DOC_STATUS_LABELS[d["status"]], d["reason"] or ""] for d in docs])))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     allowed = ", ".join(db.ASSET_CLASSES)
     parser = argparse.ArgumentParser(prog="carteira", description=messages.CLI_DESCRIPTION)
@@ -223,6 +269,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_status = sub.add_parser("status", help=messages.CLI_HELP_STATUS)
     p_status.set_defaults(func=cmd_status)
+
+    sub.add_parser("inbox", help=messages.CLI_HELP_INBOX).set_defaults(func=cmd_inbox)
+    sub.add_parser("watch", help=messages.CLI_HELP_WATCH).set_defaults(func=cmd_watch)
+    p_docs = sub.add_parser("documents", help=messages.CLI_HELP_DOCUMENTS)
+    p_docs.add_argument("--status", choices=list(messages.DOC_STATUS_LABELS),
+                        help=messages.CLI_HELP_STATUS_FILTER.format(
+                            allowed="|".join(messages.DOC_STATUS_LABELS)))
+    p_docs.set_defaults(func=cmd_documents)
     return parser
 
 
