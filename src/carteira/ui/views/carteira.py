@@ -5,7 +5,7 @@ from decimal import Decimal
 import streamlit as st
 
 from carteira import messages as m
-from carteira.services import candidates, importing, needs, portfolio, targets, universe
+from carteira.services import candidates, importing, needs, portfolio, targets, universe, universe_rank
 from carteira.ui import context, fmt, widgets
 
 st.title(m.UI_PAGE_TITLES["carteira"])
@@ -165,6 +165,61 @@ with context.connection() as conn:
                     st.caption(m.UI_UNIVERSE_LIMIT.format(limit=limit))
                 st.caption(m.UI_UNIVERSE_TYPE_HELP)
             st.markdown(m.UI_UNIVERSE_ADD_TIP)
+
+            st.subheader(m.UI_RANK_TITLE)
+            st.caption(m.UI_RANK_CAPTION)
+            b1, b2 = st.columns(2)
+            run_prices = b1.button(m.UI_RANK_RUN, key="rank_run", help=m.UI_RANK_RUN_HELP, icon=":material/leaderboard:")
+            run_free = b2.button(m.UI_RANK_RUN_NO_PRICES, key="rank_run_free", help=m.UI_RANK_RUN_HELP)
+            ranking = None
+            try:
+                if run_prices or run_free:
+                    with st.spinner(m.UI_RANK_TITLE):
+                        ranking = universe_rank.run_fii(conn, fetch_prices=run_prices)
+                else:
+                    ranking = universe_rank.latest(conn)
+            except universe_rank.RankError as exc:
+                st.error(str(exc))
+            if ranking is None:
+                st.caption(m.UI_RANK_NONE)
+            else:
+                st.caption(m.RANK_TITLE.format(class_name=m.ANALYZE_CLASS_NAMES[ranking.asset_class], run=ranking.id,
+                                               date=m.format_date(ranking.run_at)))
+                st.caption(m.RANK_SUMMARY.format(
+                    ranked=ranking.ranked, reference=m.format_date(ranking.universe_reference),
+                    analyst="config/analysts/fii.toml", coverage=fmt.coverage(ranking.min_coverage)))
+                excluded = [m.RANK_EXCLUDED_ITEM.format(count=n, reason=m.RANK_EXCLUSIONS[k])
+                            for k, n in ranking.excluded.items() if n]
+                if excluded:
+                    st.caption(m.RANK_EXCLUDED.format(items="; ".join(excluded)))
+                if ranking.price_failures:
+                    st.warning(m.RANK_PRICE_FAILURES.format(count=len(ranking.price_failures),
+                                                            items="; ".join(ranking.price_failures)),
+                               icon=":material/warning:")
+                st.info(m.RANK_LIMITS + " " + m.ANALYZE_PLACEHOLDER, icon=":material/info:")
+                show_all = st.toggle(m.UI_RANK_SHOW_ALL, key="rank_show_all",
+                                     value=not any(a.shortlisted for a in ranking.assets))
+                shown = [a for a in ranking.assets if show_all or a.shortlisted]
+                widgets.table([{
+                    m.UI_RANK_COL_POS: pos, m.UI_RANK_COL_TICKER: a.ticker, m.UI_RANK_COL_NAME: a.name,
+                    m.UI_RANK_COL_KIND: m.UNIVERSE_FII_TYPES[a.kind] if a.kind else m.UI_NONE,
+                    m.UI_RANK_COL_SCORE: fmt.score(a.total), m.UI_RANK_COL_PRE: fmt.score(a.pre_score),
+                    m.UI_RANK_COL_COVERAGE: fmt.coverage(a.coverage),
+                    m.UI_RANK_COL_STATUS: m.UI_RANK_STATUS.format(icon=m.RANK_STATUS_ICON[a.status],
+                                                                  label=m.RANK_STATUS[a.status]),
+                    m.UI_RANK_COL_PRICE: fmt.cents(a.price_cents),
+                    m.UI_RANK_COL_WORTH: fmt.cents(a.net_worth_cents),
+                    m.UI_RANK_COL_HOLDING: m.RANK_HOLDING[a.holding] if a.holding else m.UI_NONE,
+                } for pos, a in enumerate(shown, 1)])
+                with_criteria = [a for a in shown if a.criteria]
+                if with_criteria:
+                    pick = st.selectbox(m.UI_RANK_DETAIL, [a.ticker for a in with_criteria], key="rank_detail")
+                    chosen = next(a for a in with_criteria if a.ticker == pick)
+                    widgets.table([{
+                        m.UI_RANK_COL_CRITERION: fmt.criterion_name(c.name),
+                        m.UI_RANK_COL_VALUE: fmt.num(c.value) + (m.UI_RANK_STALE if c.stale else ""),
+                        m.UI_RANK_COL_CSCORE: fmt.score(c.score), m.UI_RANK_COL_WEIGHT: fmt.num(c.weight, 0),
+                        m.UI_RANK_COL_SOURCE: c.note} for c in chosen.criteria])
 
         st.subheader(m.UI_NEEDS_CANDIDATES_TITLE)
         st.caption(m.UI_CANDIDATES_HELP)

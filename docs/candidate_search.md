@@ -34,24 +34,37 @@ it does not reload modules outside `src/carteira/ui/`, so changed modules (e.g. 
 - UI: Carteira → Candidatos → "Procurar no mercado". CLI: `carteira universe [texto] [--class]`.
   Adding a candidate by ticker fills class, name, CNPJ, CVM code and sector from the universe.
 
+### Step 3a — market ranking of FIIs
+- Config `config/candidates.toml [universe_filters]` (public "INVESTIDORES EM GERAL", not exclusive, FIAGRO out by
+  name keyword "FIAGRO" — "AGRO" alone hits ZAGROS —, last report at most 3 months older than the newest, minimum
+  net worth and holders) and `[universe_rank]` (universe `min_coverage`, `shortlist_per_class`). Parsed by
+  `src/carteira/universe_rank.py` (pure: config, `exclusion`, `shortlist`); `needs.parse_config` ignores those sections.
+- Inputs `analysis/universe_inputs.py` (pure) from `universe_fii_monthly`: NAV per share = net worth / shares;
+  leverage = liabilities / net worth; dividend per share ESTIMATED = reported monthly DY (on NAV) x NAV (checked on
+  HGLG11/KNCR11/MXRF11: matches the real dividends). Negative DY dropped; DY zero in every month = "not reported"
+  (many funds, e.g. RBRR11, fill zeros). Same input names as the FII analyst, so the same criteria/weights apply.
+- Flow `services/universe_rank.run_fii`: filter -> pre-score with the criteria that need no price (trend, leverage)
+  -> shortlist -> last close for the shortlist only (`collectors/prices.latest_universe_closes`: reuses `prices` of
+  held assets or `universe_prices`, else Yahoo) -> full score with `config/analysts/fii.toml` (criteria set from the
+  computed FII type; hybrids have none). Stored in `universe_rank_runs/_scores/_criteria` (never `analysis_*`),
+  with config hash (analyst + candidates.toml), exclusion counts and price failures.
+- Coverage: brick funds lack vacancy/delinquency/WALE (PDF only), so with price they reach ~55% (below the analyst's
+  60%); hence the separate universe `min_coverage = 0.5`. Coverage is always shown.
+- UI: Carteira -> Candidatos -> "Ranking do mercado" (buttons with / without prices, table, numbers and sources per
+  criterion). CLI: `carteira rank [--no-prices] [--last] [--all] [--detail]`.
+- Real-file check (no prices, Yahoo blocked in the cloud session): 129 FIIs pass the filters out of 500.
+
 ## Next
 
-### Step 3 — score and rank the universe
-- Score universe assets with the **same analysts and weights** (`config/analysts/`), using only inputs
-  available without management-report PDFs:
-  - FIIs: `pvp` (price / NAV per share from `universe_fii_monthly`), `dy_vs_cdi` (12-month yield from the CVM
-    vs CDI), `dividend_trend`, `leverage` (liabilities / net worth). Vacancy, delinquency, WALE need PDFs:
-    they are missing, so coverage is lower — show it, never hide it.
-  - Stocks: ROE, margins, growth, net debt / EBIT, consistency, P/E, P/B. Needs company statements for the
-    whole universe: `collectors/cvm.parse_statements` currently keeps only held assets; the DFP/ITR zips
-    already contain every company.
-  - Fixed income: the public universe is Tesouro Direto (the `treasury` collector already stores every bond).
-    CDB/LCI/LCA are not in public data; say so in the UI.
-- Prices: Yahoo Finance only for a **shortlist** (rank first by what does not need a price, fetch prices for
-  ~20 per class) to keep the number of requests small.
-- Filters (config/candidates.toml): listed, public "INVESTIDORES EM GERAL", not exclusive, reported in the
-  last N months, minimum net worth and holders; decide whether FIAGRO funds (they report as FIIs) are in.
-- Never store universe scores as asset scores; keep them separate and reproducible (config hash).
+### Step 3b — stocks
+- ROE, margins, growth, net debt / EBIT, consistency, P/E, P/B with the stock analyst. Needs company statements for
+  the whole universe: `collectors/cvm.parse_statements` currently keeps only held assets; the DFP/ITR zips already
+  contain every company. Same shortlist/price approach as 3a; reuse the `universe_rank_*` tables (asset_class).
+  Filters: active registration, "Fase Operacional", unsupported sectors (banks, insurers) as the analyst says.
+
+### Step 3c — fixed income
+- The public universe is Tesouro Direto (the `treasury` collector already stores every bond).
+  CDB/LCI/LCA are not in public data; say so in the UI.
 
 ### Step 4 — suggestions
 - "Sugestões" in Carteira → Candidatos, driven by step 1: classes that need candidates first, preferring

@@ -37,7 +37,7 @@ Python 3.11+, SQLite, pytest.
 - Charts: Streamlit built-ins (Altair) only. Every page gets an AppTest smoke test in `tests/test_ui.py`.
 
 ## Ongoing work
-- Candidate search (steps 1–2 done, 3–4 next): read `docs/candidate_search.md` before continuing it.
+- Candidate search (steps 1–2 and 3a done; 3b, 3c, 4 next): read `docs/candidate_search.md` before continuing it.
 
 ## Tests
 ```bash

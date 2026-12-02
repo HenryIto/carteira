@@ -62,6 +62,18 @@ def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
     return out
 
 
+def cdi_observations(conn: sqlite3.Connection, today: date, pit=None) -> list[tuple[str, float]]:
+    """Daily CDI (% a.a.) of the last ~400 days, oldest first (limited to pit.rates_until in point-in-time mode)."""
+    since = (today - timedelta(days=400)).isoformat()
+    if pit is None:
+        rows = conn.execute("SELECT date, value FROM rates WHERE name = 'cdi' AND date >= ? "
+                            "ORDER BY date", (since,)).fetchall()
+    else:
+        rows = conn.execute("SELECT date, value FROM rates WHERE name = 'cdi' AND date >= ? "
+                            "AND date <= ? ORDER BY date", (since, pit.rates_until)).fetchall()
+    return [(r["date"], r["value"]) for r in rows]
+
+
 def _derive(conn, asset, settings, today, out: AssetInputs, latest: dict[str, sqlite3.Row],
             pit=None) -> None:
     price_until = "" if pit is None else " AND date <= ?"
@@ -106,14 +118,7 @@ def _derive(conn, asset, settings, today, out: AssetInputs, latest: dict[str, sq
             messages.NOTE_TREND.format(count=len(window), first=min(window), last=max(window),
                                        reference=div.note))
 
-    since = (today - timedelta(days=400)).isoformat()
-    if pit is None:
-        cdi_rows = conn.execute("SELECT date, value FROM rates WHERE name = 'cdi' AND date >= ? "
-                                "ORDER BY date", (since,)).fetchall()
-    else:
-        cdi_rows = conn.execute("SELECT date, value FROM rates WHERE name = 'cdi' AND date >= ? "
-                                "AND date <= ? ORDER BY date", (since, pit.rates_until)).fetchall()
-    obs = [(r["date"], r["value"]) for r in cdi_rows]
+    obs = cdi_observations(conn, today, pit)
     if obs and (today - date.fromisoformat(obs[-1][0])).days > settings["max_age_days"]:
         out.stale.append(("cdi", obs[-1][0]))
         out.values["dy_vs_cdi"] = InputValue("dy_vs_cdi", None, stale=True)

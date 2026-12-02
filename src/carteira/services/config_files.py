@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .. import allocation, db, messages as m, needs
+from .. import allocation, db, messages as m, needs, universe_rank
 from ..analysis.config import ConfigError, parse_analyst
 from ..analysis.registry import ANALYST_ORDER
 from ..analysis.scoring import DIRECTIONS
@@ -152,7 +152,8 @@ def validate(rel: str, text: str) -> list[str]:
     elif rel == "candidates.toml":
         try:
             needs.parse_config(text)
-        except needs.NeedsConfigError as exc:
+            universe_rank.parse_config(text)
+        except (needs.NeedsConfigError, universe_rank.RankConfigError) as exc:
             return [str(exc)]
     elif rel == "backtest.toml":
         try:
@@ -204,6 +205,15 @@ _CANDIDATES_FIELDS = (            # ranges mirror needs.parse_config
     ("diagnosis", "max_asset_pct_of_class", "float", 0.01, 100, ()),
     ("diagnosis", "max_group_pct_of_class", "float", 0.01, 100, ()),
     ("universe", "fii_type_min_share", "float", 0.5, 1, ()),
+    # ranges mirror universe_rank.parse_config
+    ("universe_filters", "target_public", "multi", None, None, universe_rank.TARGET_PUBLICS),
+    ("universe_filters", "include_exclusive", "bool", None, None, ()),
+    ("universe_filters", "max_report_age_months", "int", 0, 60, ()),
+    ("universe_filters", "min_net_worth_brl", "int", 0, 10 ** 12, ()),
+    ("universe_filters", "min_holders", "int", 0, 10 ** 8, ()),
+    ("universe_filters", "include_fiagro", "bool", None, None, ()),
+    ("universe_rank", "min_coverage", "float", 0, 1, ()),
+    ("universe_rank", "shortlist_per_class", "int", 1, 500, ()),
 )
 
 

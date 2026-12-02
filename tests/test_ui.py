@@ -12,6 +12,7 @@ from streamlit.testing.v1 import AppTest
 import bt_seed
 from carteira import allocation, cli, collectors, db, inbox, messages as m, report, validation
 from carteira.backtest import report as bt_report
+from carteira.collectors import prices
 from carteira.collectors.common import CollectorResult
 from carteira.services import analysis, config_files, contribution, documents, importing
 from carteira.ui import context, style
@@ -19,6 +20,7 @@ from test_allocation import CFG_TEXT, add_asset, seed
 from test_analysis import TODAY, populate
 from test_services_data import pdf_bytes
 from test_universe import fill_universe
+from test_universe_rank import FakeProvider, add_cdi, add_fund
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "carteira" / "ui" / "app.py"
@@ -206,6 +208,28 @@ def test_carteira_universe_search_and_add_from_cvm(db_path, tmp_path):
     next(ti for ti in at.text_input if ti.label == m.UI_CAND_KEY).set_value("KNCR11")
     next(b for b in at.button if b.label == m.UI_CAND_ADD).click().run()
     assert not at.exception and any("KNCR11 cadastrado como candidato" in x.value for x in at.success)
+
+
+def test_carteira_market_ranking_with_and_without_prices(db_path, monkeypatch):
+    def universe(conn):
+        add_fund(conn, "GOOD11", "1" * 14, dy=0.010)
+        add_fund(conn, "PAPR11", "2" * 14, kind="paper")
+        add_cdi(conn)
+    fill(db_path, universe)
+    monkeypatch.setattr(prices, "YFinanceProvider", lambda suffix: FakeProvider({"GOOD11": 90_00}))
+    at = open_page("carteira")
+    assert m.UI_RANK_NONE in texts(at)
+    next(b for b in at.button if b.label == m.UI_RANK_RUN_NO_PRICES).click().run()
+    assert not at.exception
+    table = next(d.value for d in at.dataframe if m.UI_RANK_COL_PRE in d.value.columns)
+    assert sorted(table[m.UI_RANK_COL_TICKER]) == ["GOOD11", "PAPR11"]
+    assert set(table[m.UI_RANK_COL_STATUS]) == {"… " + m.RANK_STATUS["pre_only"]}
+    next(b for b in at.button if b.label == m.UI_RANK_RUN).click().run()
+    assert not at.exception and "PAPR11: " in texts(at)                   # no close for PAPR11: shown, not hidden
+    table = next(d.value for d in at.dataframe if m.UI_RANK_COL_PRE in d.value.columns)
+    assert list(table[m.UI_RANK_COL_TICKER])[0] == "GOOD11" and "R$ 90,00" in list(table[m.UI_RANK_COL_PRICE])
+    detail = next(d.value for d in at.dataframe if m.UI_RANK_COL_SOURCE in d.value.columns)
+    assert any("relatório gerencial" in note for note in detail[m.UI_RANK_COL_SOURCE])
 
 
 # --- Aporte ---------------------------------------------------------------------------

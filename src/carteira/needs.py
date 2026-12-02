@@ -35,6 +35,8 @@ class NeedsConfig:
     config_hash: str = ""
 
 
+# Sections of the same file read by universe_rank.parse_config (market ranking).
+OTHER_SECTIONS = ("universe_filters", "universe_rank")
 _KEYS = {"diagnosis": ("min_gap_pp", "min_eligible", "max_asset_pct_of_class", "max_group_pct_of_class"),
          "universe": ("fii_type_min_share",)}
 _RANGES = {"min_gap_pp": (0, 100), "min_eligible": (0, 100), "max_asset_pct_of_class": (0.01, 100),
@@ -47,7 +49,7 @@ def parse_config(text: str) -> NeedsConfig:
     except tomllib.TOMLDecodeError as exc:
         raise NeedsConfigError(messages.NEEDS_CFG_INVALID.format(detail=exc)) from None
     for section in raw:
-        if section not in _KEYS:
+        if section not in _KEYS and section not in OTHER_SECTIONS:
             raise NeedsConfigError(messages.NEEDS_CFG_UNKNOWN.format(key=section))
     values = {}
     for section, keys in _KEYS.items():

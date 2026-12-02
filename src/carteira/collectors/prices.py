@@ -92,3 +92,43 @@ def collect(conn: sqlite3.Connection, sources: dict, provider: PriceProvider | N
             )
         result.added += len(bars)
     return result
+
+
+def latest_universe_closes(conn: sqlite3.Connection, tickers: list[str], provider: PriceProvider, today: date,
+                           max_age_days: int) -> tuple[dict[str, tuple[str, int, str]], list[str]]:
+    """Last close of each universe ticker: {ticker: (date, close_cents, source)}, pt-BR failures.
+
+    Reuses a close of a held asset (`prices`) or an earlier fetch (`universe_prices`) when it is at most
+    `max_age_days` old; otherwise asks the provider for the last `max_age_days` days and stores them in
+    `universe_prices` (never in `prices`: universe tickers are not assets).
+    """
+    since = date.fromordinal(today.toordinal() - max_age_days).isoformat()
+    out: dict[str, tuple[str, int, str]] = {}
+    failures: list[str] = []
+    for ticker in tickers:
+        row = conn.execute(
+            "SELECT date, close_cents, source FROM ("
+            "SELECT p.date, p.close_cents, p.source FROM prices p JOIN assets a ON a.id = p.asset_id "
+            "WHERE a.ticker = ? UNION ALL SELECT date, close_cents, source FROM universe_prices WHERE ticker = ?) "
+            "WHERE date >= ? ORDER BY date DESC LIMIT 1", (ticker, ticker, since)).fetchone()
+        if row is not None:
+            out[ticker] = (row["date"], row["close_cents"], row["source"])
+            continue
+        try:
+            bars = provider.fetch(ticker, date.fromisoformat(since), today)
+        except ProviderError as exc:
+            failures.append(f"{ticker}: {exc}")
+            continue
+        if not bars:
+            failures.append(f"{ticker}: {messages.UPDATE_NO_PRICE_DATA}")
+            continue
+        fetched_at = now_iso()
+        with conn:
+            conn.executemany(
+                "INSERT INTO universe_prices (ticker, date, close_cents, source, fetched_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT (ticker, date) DO UPDATE SET close_cents = excluded.close_cents, "
+                "source = excluded.source, fetched_at = excluded.fetched_at",
+                [(ticker, b.date, b.close_cents, provider.source, fetched_at) for b in bars])
+        last = max(bars, key=lambda b: b.date)
+        out[ticker] = (last.date, last.close_cents, provider.source)
+    return out, failures
