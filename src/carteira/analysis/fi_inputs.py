@@ -43,12 +43,23 @@ def percentile_rank(history: list[float], value: float) -> float:
     return sum(1 for h in history if h <= value) / len(history) * 100
 
 
-def nearest_bond(conn: sqlite3.Connection, prefix: str, maturity: date, tolerance_days: int):
-    """Latest quote of the bond family (name prefix) with maturity closest to `maturity`."""
-    rows = conn.execute(
-        "SELECT t.* FROM treasury_bonds t WHERE t.bond_name LIKE ? AND t.buy_rate IS NOT NULL "
-        "AND t.date = (SELECT MAX(date) FROM treasury_bonds WHERE bond_name = t.bond_name "
-        "AND maturity_date = t.maturity_date AND buy_rate IS NOT NULL)", (prefix + "%",)).fetchall()
+def nearest_bond(conn: sqlite3.Connection, prefix: str, maturity: date, tolerance_days: int,
+                 until: str | None = None):
+    """Latest quote of the bond family (name prefix) with maturity closest to `maturity`.
+
+    `until` (ISO date, point-in-time mode) ignores quotes after that day.
+    """
+    if until is None:
+        rows = conn.execute(
+            "SELECT t.* FROM treasury_bonds t WHERE t.bond_name LIKE ? AND t.buy_rate IS NOT NULL "
+            "AND t.date = (SELECT MAX(date) FROM treasury_bonds WHERE bond_name = t.bond_name "
+            "AND maturity_date = t.maturity_date AND buy_rate IS NOT NULL)", (prefix + "%",)).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT t.* FROM treasury_bonds t WHERE t.bond_name LIKE ? AND t.buy_rate IS NOT NULL "
+            "AND t.date = (SELECT MAX(date) FROM treasury_bonds WHERE bond_name = t.bond_name "
+            "AND maturity_date = t.maturity_date AND buy_rate IS NOT NULL AND date <= ?)",
+            (prefix + "%", until)).fetchall()
     best, best_gap = None, None
     for r in rows:
         gap = abs((date.fromisoformat(r["maturity_date"]) - maturity).days)
@@ -57,29 +68,35 @@ def nearest_bond(conn: sqlite3.Connection, prefix: str, maturity: date, toleranc
     return best
 
 
-def latest_position(conn: sqlite3.Connection, asset_id: int):
-    return conn.execute("SELECT * FROM positions WHERE asset_id = ? ORDER BY as_of_date DESC LIMIT 1",
-                        (asset_id,)).fetchone()
+def latest_position(conn: sqlite3.Connection, asset_id: int, until: str | None = None):
+    if until is None:
+        return conn.execute("SELECT * FROM positions WHERE asset_id = ? ORDER BY as_of_date DESC LIMIT 1",
+                            (asset_id,)).fetchone()
+    return conn.execute("SELECT * FROM positions WHERE asset_id = ? AND as_of_date <= ? "
+                        "ORDER BY as_of_date DESC LIMIT 1", (asset_id, until)).fetchone()
 
 
-def issuer_exposure_cents(conn: sqlite3.Connection, issuer: str | None) -> int | None:
+def issuer_exposure_cents(conn: sqlite3.Connection, issuer: str | None,
+                          until: str | None = None) -> int | None:
     key = normalize_issuer(issuer)
     if not key:
         return None
-    return sum(db.position_value_cents(p) for p in db.latest_positions(conn)
+    return sum(db.position_value_cents(p) for p in db.latest_positions(conn, until)
                if p["asset_class"] == "fixed_income" and normalize_issuer(p["issuer"]) == key)
 
 
 def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
-                 today: date) -> AssetInputs:
+                 today: date, pit=None) -> AssetInputs:
+    """`pit` (carteira.pit.PointInTime) limits positions and Treasury quotes to pit.as_of."""
     out = AssetInputs()
-    pos = latest_position(conn, asset["id"])
+    pos = latest_position(conn, asset["id"], None if pit is None else pit.positions_until)
     if pos is None:
         return out
     asof = pos["as_of_date"]
     index = index_key(pos["index_type"])
     out.extra.update(index_key=index, issuer=pos["issuer"], position_asof=asof,
-                     issuer_exposure_cents=issuer_exposure_cents(conn, pos["issuer"]))
+                     issuer_exposure_cents=issuer_exposure_cents(
+                         conn, pos["issuer"], None if pit is None else pit.positions_until))
 
     def put(name: str, value: float | None, note: str) -> None:
         if value is not None:
@@ -123,7 +140,8 @@ def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
     prefix = settings.get({"pre": "bond_prefix_pre", "ipca": "bond_prefix_ipca"}.get(index, ""))
     if prefix is None or maturity is None:
         return out
-    bond = nearest_bond(conn, prefix, maturity, settings["maturity_tolerance_days"])
+    bond = nearest_bond(conn, prefix, maturity, settings["maturity_tolerance_days"],
+                        None if pit is None else pit.treasury_until)
     if bond is None:
         return out
     if (today - date.fromisoformat(bond["date"])).days > settings["max_age_days"]:
@@ -139,9 +157,11 @@ def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
     put("benchmark_spread", spread,
         messages.NOTE_SPREAD_TREASURY.format(rate=messages.format_decimal(rate), bond=quote))
     since = (today - timedelta(days=settings["percentile_window_days"])).isoformat()
+    until = "" if pit is None else " AND date <= ?"
     history = [r["buy_rate"] for r in conn.execute(
         "SELECT buy_rate FROM treasury_bonds WHERE bond_name = ? AND maturity_date = ? "
-        "AND buy_rate IS NOT NULL AND date >= ?", (bond["bond_name"], bond["maturity_date"], since))]
+        "AND buy_rate IS NOT NULL AND date >= ?" + until,
+        (bond["bond_name"], bond["maturity_date"], since) + (() if pit is None else (pit.treasury_until,)))]
     if len(history) >= settings["percentile_min_obs"]:
         pct = percentile_rank(history, rate)
         put("rate_percentile", pct, messages.NOTE_PERCENTILE.format(

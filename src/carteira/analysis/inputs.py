@@ -35,13 +35,14 @@ def _unit_note(name: str, row: sqlite3.Row) -> str:
 
 
 def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
-                 today: date) -> AssetInputs:
+                 today: date, pit=None) -> AssetInputs:
+    """`pit` (carteira.pit.PointInTime) limits every read to data public on pit.as_of."""
     out = AssetInputs()
     max_age = settings["max_age_days"]
 
     # Latest usable row per (name, month); the newest id wins within a month.
     per_month: dict[tuple[str, str], sqlite3.Row] = {}
-    for row in indicators_view.usable_indicators(conn, asset["ticker"]):
+    for row in indicators_view.usable_indicators(conn, asset["ticker"], pit=pit):
         if row["reference_month"]:
             per_month[(row["name"], row["reference_month"])] = row
     latest: dict[str, sqlite3.Row] = {}
@@ -57,13 +58,16 @@ def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
         if stale:
             out.stale.append((name, row["reference_month"]))
 
-    _derive(conn, asset, settings, today, out, latest)
+    _derive(conn, asset, settings, today, out, latest, pit)
     return out
 
 
-def _derive(conn, asset, settings, today, out: AssetInputs, latest: dict[str, sqlite3.Row]) -> None:
-    price = conn.execute("SELECT date, close_cents, source FROM prices WHERE asset_id = ? "
-                         "ORDER BY date DESC LIMIT 1", (asset["id"],)).fetchone()
+def _derive(conn, asset, settings, today, out: AssetInputs, latest: dict[str, sqlite3.Row],
+            pit=None) -> None:
+    price_until = "" if pit is None else " AND date <= ?"
+    price = conn.execute("SELECT date, close_cents, source FROM prices WHERE asset_id = ?" + price_until +
+                         " ORDER BY date DESC LIMIT 1",
+                         (asset["id"],) + (() if pit is None else (pit.price_until,))).fetchone()
     price_stale = False
     if price is not None:
         age = (today - date.fromisoformat(price["date"])).days
@@ -102,8 +106,13 @@ def _derive(conn, asset, settings, today, out: AssetInputs, latest: dict[str, sq
             messages.NOTE_TREND.format(count=len(window), first=min(window), last=max(window),
                                        reference=div.note))
 
-    cdi_rows = conn.execute("SELECT date, value FROM rates WHERE name = 'cdi' AND date >= ? "
-                            "ORDER BY date", ((today - timedelta(days=400)).isoformat(),)).fetchall()
+    since = (today - timedelta(days=400)).isoformat()
+    if pit is None:
+        cdi_rows = conn.execute("SELECT date, value FROM rates WHERE name = 'cdi' AND date >= ? "
+                                "ORDER BY date", (since,)).fetchall()
+    else:
+        cdi_rows = conn.execute("SELECT date, value FROM rates WHERE name = 'cdi' AND date >= ? "
+                                "AND date <= ? ORDER BY date", (since, pit.rates_until)).fetchall()
     obs = [(r["date"], r["value"]) for r in cdi_rows]
     if obs and (today - date.fromisoformat(obs[-1][0])).days > settings["max_age_days"]:
         out.stale.append(("cdi", obs[-1][0]))

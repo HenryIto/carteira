@@ -1,0 +1,50 @@
+# Backtest (carteira backtest): a SANITY CHECK of the scoring rules on historical data.
+# Not an optimizer: nothing here is tuned automatically. The backtest only reads this file.
+#
+# Publication lags: a row only counts as public `lag` days after the END of its reference period
+# (statements, monthly reports) or after its observation day (prices, rates, quotes).
+#   Visible on as_of  <=>  period_end + lag <= as_of
+# Larger lag = more conservative (less risk of look-ahead bias, scores react later).
+
+[lags]
+# FII monthly report (Informe Mensal, CVM open data). Legal deadline: 15 days after month end
+# (ICVM 472 art. 39 I, kept by Res. CVM 175 Anexo Normativo III; to confirm in the current text).
+# + delay until the CVM open-data portal publishes it, + late filers.
+# Note: no analyst reads fii_monthly today (FII criteria come from PDF indicators); this lag only
+# applies once one does. FII distributions from this report are outcomes (returns), not inputs.
+fii_monthly_days = 30
+
+# ITR (quarterly statements). Legal deadline: 45 days after quarter end (Res. CVM 80).
+# CVM due dates 2023: 15/05, 14/08, 14/11. + portal delay.
+itr_days = 60
+
+# DFP (annual statements). Legal deadline: 3 months after fiscal year end (Res. CVM 80);
+# DFP 2023 was due 01/04/2024. + portal delay.
+dfp_days = 100
+
+# Indicators extracted from management reports (PDF). No legal deadline; managers usually
+# publish 10-25 days after month end.
+indicator_days = 30
+
+# Daily close: known at the end of the as_of day itself.
+price_days = 0
+
+# CDI / Selic (Banco Central SGS): published on the next business day.
+rates_days = 1
+
+# Tesouro Direto quotes: published on the same day.
+treasury_days = 0
+
+[sample]
+# Below these numbers the backtest stores the metrics but prints NO conclusions.
+min_assets = 8               # assets with a score AND a forward return, per period
+min_months = 24              # monthly steps, per period
+
+[split]
+# Calibration = months before test_start; test = test_start onward (YYYY-MM).
+# Look at the test period only to check, never to choose parameters.
+test_start = "2024-01"
+
+[simulation]
+monthly_contribution_cents = 100000   # R$ 1.000,00 per month
+horizons_months = [6, 12]             # forward total return windows for the rank metrics

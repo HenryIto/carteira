@@ -79,6 +79,7 @@ ERR_PREFIX = "Erro: {message}"
 UPDATE_TITLE = "Atualização de dados de mercado"
 UPDATE_LABELS = {
     "prices": "Preços",
+    "distributions": "Proventos (dividendos, JCP, rendimentos)",
     "treasury": "Tesouro Direto",
     "rates": "Taxas (Selic, CDI, IPCA)",
     "cvm": "CVM (FIIs e empresas)",
@@ -593,3 +594,110 @@ REPORT_METHOD = [
 ]
 REPORT_HTML_FOOTER = "Gerado localmente a partir dos dados gravados na recomendação #{id}."
 REPORT_CLASS_RESERVE = "Reserva e sobra"
+
+# --- backtest -------------------------------------------------------------------------------
+BT_CFG_NOT_FOUND = "arquivo de configuração do backtest não encontrado: {path}"
+BT_CFG_INVALID = "configuração do backtest inválida: {detail}"
+BT_CFG_MISSING = "configuração do backtest: falta a chave '{key}'"
+BT_CFG_UNKNOWN = "configuração do backtest: chave desconhecida '{key}'"
+BT_CFG_INT = "configuração do backtest: '{key}' deve ser um número inteiro maior ou igual a {low}"
+BT_CFG_MONTH = "configuração do backtest: '{key}' deve estar no formato AAAA-MM (recebido: {value})"
+BT_CFG_HORIZONS = "configuração do backtest: simulation.horizons_months deve ser uma lista de inteiros positivos"
+BT_CONFIG_DIR_NOT_FOUND = "pasta de configuração alternativa não encontrada: {path}"
+BT_CONFIG_ERROR = "configuração inválida para o backtest: {detail}"
+BT_NO_PRICES = "não há cotações de ações ou FIIs no banco: rode `carteira update` antes do backtest"
+BT_BAD_MONTH = "{option} deve estar no formato AAAA-MM (recebido: {value})"
+BT_START_AFTER_END = "o início ({start}) é posterior ao fim ({end})"
+BT_SYNTHETIC_FI = "CDI (renda fixa simulada)"
+BT_SAVED = "Backtest #{id} gravado. Relatório: {path}"
+BT_LIST_EMPTY = "Nenhum backtest gravado ainda. Rode `carteira backtest`."
+BT_LIST_HEADERS = ["#", "Data", "Período", "Config", "Calibração", "Teste", "Relatório"]
+BT_SAMPLE_OK = "amostra ok"
+BT_SAMPLE_SMALL = "amostra insuficiente"
+BT_NO_PERIOD = "sem meses"
+CLI_HELP_BACKTEST = "testa as regras de nota com dados históricos (teste de sanidade, não otimização)"
+CLI_HELP_BACKTEST_ACTION = "'list' mostra os backtests gravados"
+CLI_HELP_BACKTEST_CONFIG = ("pasta com configuração alternativa (analysts/<nome>.toml, allocation.toml, "
+                            "backtest.toml); arquivos ausentes usam a configuração atual. Nada é gravado nela")
+CLI_HELP_BACKTEST_START = "primeiro mês (AAAA-MM); padrão: primeira cotação"
+CLI_HELP_BACKTEST_END = "último mês (AAAA-MM); padrão: último mês completo de cotações"
+
+BT_PERIOD_LABELS = {"calibration": "Calibração", "test": "Teste"}
+BT_STRATEGY_LABELS = {
+    "model": "Modelo (alocação real com notas)",
+    "equal_eligible": "(i) Igual entre elegíveis",
+    "equal_all": "(ii) Igual entre todos, sem nota",
+    "cdi": "(iii) 100% CDI",
+}
+BT_METHOD_LABELS = {
+    "cvm": "informe mensal da CVM",
+    "provider": "proventos do Yahoo Finance",
+    "none": "sem proventos (só preço)",
+}
+BT_REPORT_TITLE = "# Backtest #{id} — {date}"
+BT_REPORT_INTRO = ("> Teste de sanidade das regras de nota com dados históricos. Não é otimização, "
+                   "não ajusta pesos e não é recomendação de investimento.")
+BT_LIMITS_TITLE = "## Limitações (leia antes dos números)"
+BT_LIMIT_SURVIVORSHIP = ("**Viés de sobrevivência:** só entram os ativos que estão hoje no banco (carteira + "
+                         "candidatos). Ativos deslistados, incorporados ou abandonados ficam de fora, o que "
+                         "tende a deixar os resultados melhores do que seriam.")
+BT_LIMIT_SAMPLE = ("**Tamanho da amostra:** {period}: {assets} ativo(s) com nota e retorno futuro, {months} "
+                   "mês(es) (mínimo: {min_assets} ativos e {min_months} meses) — {verdict}.")
+BT_LIMIT_SAMPLE_NONE = "**Tamanho da amostra:** {period}: nenhum mês no período — sem conclusões."
+BT_VERDICT_OK = "amostra suficiente"
+BT_VERDICT_SMALL = "**amostra insuficiente: nenhuma conclusão é apresentada**"
+BT_LIMIT_UNTESTED = ("**Critérios não testados** (sem dado público em nenhuma data do período; retirados "
+                     "e os pesos restantes renormalizados): {items}.")
+BT_LIMIT_UNTESTED_NONE = "**Critérios não testados:** nenhum."
+BT_LIMIT_LAGS = ("**Defasagens de publicação** (dias após o fim do período de referência ou do dia da "
+                 "cotação): informe mensal FII {fii_monthly_days}, ITR {itr_days}, DFP {dfp_days}, "
+                 "indicadores de relatórios de gestão {indicator_days}, preços {price_days}, CDI/Selic "
+                 "{rates_days}, Tesouro {treasury_days}. Prazos reais variam por emissor.")
+BT_LIMIT_RETURNS = ("**Retorno total:** fechamento bruto (sem ajuste) + proventos reinvestidos no próprio "
+                    "ativo. Fonte por ativo: {items}. Proventos de FIIs da CVM são derivados "
+                    "(dividend yield do mês × patrimônio por cota) e creditados no fim do mês de referência.")
+BT_LIMIT_FIXED = ("**Renda fixa:** as posições de renda fixa não têm série de preço; ficam fora das métricas "
+                  "de ordenação e, na simulação, a parte de renda fixa, reservas, sobras e proventos rendem "
+                  "100% do CDI.{cdi_gap}")
+BT_LIMIT_CDI_GAP = " Atenção: a série de CDI não cobre todo o período ({periods}); onde falta, rende 0%."
+BT_LIMIT_TARGETS = ("**Metas por classe:** as metas atuais ({items}) valem para todo o período; a classe "
+                    "Fundos não tem analista e sua parte fica em caixa (CDI).")
+BT_LIMIT_TARGETS_NONE = "**Metas por classe:** nenhuma meta definida: todo aporte simulado vira reserva (CDI)."
+BT_LIMIT_COSTS = ("**Custos ignorados:** corretagem, emolumentos, spread, impostos (IR, IOF) e "
+                  "come-cotas não são considerados.")
+BT_LIMIT_RESTATEMENTS = ("**Reapresentações:** só a versão mais recente de cada documento da CVM fica no "
+                         "banco; números corrigidos depois podem aparecer em datas passadas. Indicadores "
+                         "validados hoje são tratados como conhecidos na data de referência + defasagem.")
+BT_PARAMS_TITLE = "## Parâmetros"
+BT_PARAM_PERIOD = "- Período: {start} a {end} ({months} meses). Calibração: antes de {test_start}; teste: de {test_start} em diante."
+BT_PARAM_CONTRIB = "- Aporte mensal simulado: {value}. Horizontes de retorno futuro: {horizons} meses."
+BT_PARAM_FILES = "- Arquivos de configuração (hash {hash}):"
+BT_PARAM_FILE = "  - {role}: `{path}` ({kind}, sha256 {sha})"
+BT_FILE_ALT = "alternativo"
+BT_FILE_LIVE = "atual"
+BT_SPEARMAN_TITLE = "## Correlação de Spearman: nota × retorno total futuro"
+BT_SPEARMAN_NOTE = ("Calculada em cada data entre os ativos da mesma classe (notas de classes diferentes "
+                    "não são comparáveis) e resumida no tempo. Datas com menos de 3 ativos são ignoradas.")
+BT_SPEARMAN_HEADERS = ["Período", "Classe", "Horizonte", "Média", "Mediana", "% datas > 0", "Datas"]
+BT_THIRDS_TITLE = "## Terço superior × terço inferior por nota"
+BT_THIRDS_NOTE = "Retorno total futuro médio (média das datas) dos ativos no terço de maior e de menor nota."
+BT_THIRDS_HEADERS = ["Período", "Classe", "Horizonte", "Terço superior", "Terço inferior", "Diferença", "% datas > 0", "Datas"]
+BT_SIM_TITLE = "## Simulação de aportes mensais"
+BT_SIM_NOTE = ("Mesmo aporte todo fim de mês, dividido pelo código real de alocação. Retorno anualizado = "
+               "TIR mensal dos aportes anualizada. Queda máxima medida no índice de cota (TWR).")
+BT_SIM_HEADERS = ["Período", "Estratégia", "Investido", "Valor final", "Retorno total", "Retorno anualizado", "Queda máxima"]
+BT_READING_TITLE = "## Leitura"
+BT_READING_SMALL = "- {period}: amostra insuficiente ({assets} ativos, {months} meses): nenhuma conclusão é apresentada."
+BT_READING_RHO = "- {period}, {cls}, {h} meses: Spearman médio {mean} (positivo em {share} das {n} datas)."
+BT_READING_SIM = ("- {period}: retorno anualizado do modelo {model} contra {eq} (igual entre elegíveis), "
+                  "{all} (sem nota) e {cdi} (CDI).")
+BT_READING_FOOT = ("- Estes números descrevem o passado deste banco de dados. Compare calibração e teste: "
+                   "uma regra que só funciona na calibração provavelmente está sobreajustada.")
+BT_CRITERIA_TITLE = "## Critérios"
+BT_CRITERIA_HEADERS = ["Analista", "Conjunto", "Critério", "Observações (data × ativo)"]
+BT_CRITERIA_UNTESTED = "Não testados: {items}"
+BT_DIST_TITLE = "## Proventos de FIIs: CVM × Yahoo Finance (por cota, no período)"
+BT_DIST_HEADERS = ["FII", "CVM", "Yahoo", "Diferença"]
+BT_DIST_NONE = "Nenhum FII no universo."
+BT_NA = "—"
+UPDATE_NO_PROVIDER_ANSWER = "o provedor não respondeu"
