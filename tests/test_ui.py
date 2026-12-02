@@ -583,7 +583,7 @@ def test_ajuda_has_disclaimer_and_rules(db_path):
 # --- theme / launcher -------------------------------------------------------------------
 def test_streamlit_config_is_local_and_matches_style():
     cfg = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
-    assert cfg["server"]["address"] == "127.0.0.1"
+    assert "address" not in cfg["server"]          # branch `demo`: hosted preview; main keeps 127.0.0.1
     assert cfg["browser"]["gatherUsageStats"] is False
     for mode in ("light", "dark"):
         assert cfg["theme"][mode] == style.THEME[mode]

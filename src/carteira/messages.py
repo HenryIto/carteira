@@ -1346,3 +1346,7 @@ UI_HELP_SECTIONS = [
      "não altera o passado. O backtest é um teste de sanidade com dados históricos, com limitações "
      "importantes (viés de sobrevivência, amostra pequena, custos ignorados)."),
 ]
+
+# demo branch (hosted preview)
+UI_DEMO_BANNER = ("Demonstração com dados fictícios. Não use para decisões. Alterações feitas aqui são "
+                  "temporárias e somem quando o servidor reinicia.")

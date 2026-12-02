@@ -1,15 +1,14 @@
-# Local web UI (carteira ui). Runs on this machine only.
+# Branch `demo`: hosted preview (Streamlit Community Cloud) with fictitious data.
+# The local-only settings of main (address / serverAddress = 127.0.0.1) are removed here on purpose.
 # Colors mirror carteira/ui/style.py THEME (tests/test_ui.py keeps them in sync).
 
 [server]
-address = "127.0.0.1"          # never listen on other interfaces
 headless = true                # `carteira ui` opens the browser itself
 fileWatcherType = "none"
 runOnSave = false
 
 [browser]
 gatherUsageStats = false       # no telemetry
-serverAddress = "127.0.0.1"
 
 [global]
 developmentMode = false
