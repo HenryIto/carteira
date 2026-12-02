@@ -437,14 +437,16 @@ def run(conn: sqlite3.Connection, contribution_cents: int, cfg: AllocConfig,
 
 
 # --- history ----------------------------------------------------------------
-def save(conn: sqlite3.Connection, plan: Plan, config_hash: str, run_at: str | None = None) -> int:
+def save(conn: sqlite3.Connection, plan: Plan, config_hash: str, run_at: str | None = None,
+         snapshot: dict | None = None) -> int:
     """Append the recommendation and its lines (history is never overwritten)."""
     run_at = run_at or datetime.now().isoformat(timespec="seconds")
     with conn:
         rec_id = conn.execute(
-            "INSERT INTO recommendations (run_at, contribution_cents, config_hash, analysis_run_id) "
-            "VALUES (?, ?, ?, ?)",
-            (run_at, plan.contribution_cents, config_hash, plan.analysis_run_id)).lastrowid
+            "INSERT INTO recommendations (run_at, contribution_cents, config_hash, analysis_run_id, snapshot) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (run_at, plan.contribution_cents, config_hash, plan.analysis_run_id,
+             json.dumps(snapshot, sort_keys=True) if snapshot is not None else None)).lastrowid
         conn.executemany(
             "INSERT INTO recommendation_lines (recommendation_id, asset_id, asset_class, kind, units, "
             "amount_cents, score, coverage, reasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
