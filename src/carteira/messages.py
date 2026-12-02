@@ -211,3 +211,43 @@ def format_quantity(value: float) -> str:
     whole = f"{int(whole):,}".replace(",", ".")
     frac = frac.rstrip("0")
     return f"{whole},{frac}" if frac else whole
+
+
+# --- validation / review -------------------------------------------------------
+CLI_HELP_VALIDATE = "valida os indicadores pendentes (faixas, obrigatórios, saltos, consistência, CVM)"
+CLI_HELP_REVIEW = "lista indicadores que precisam de revisão; use approve, reject ou set"
+CLI_HELP_REVIEW_ACTION = "ação: approve <id>, reject <id> ou set <id> <valor>"
+VALIDATION_STATUS_LABELS = {
+    "pending": "pendente",
+    "valid": "válido",
+    "needs_review": "em revisão",
+    "approved": "aprovado",
+    "rejected": "rejeitado",
+}
+HDR_VALIDATION = "Validação"
+HDR_ISSUE = "Problema"
+VALIDATE_NONE = "Nenhum indicador pendente de validação."
+VALIDATE_SUMMARY = ("{total} indicador(es) validado(s): {valid} válido(s), "
+                    "{needs_review} em revisão ({issues} problema(s)).")
+VALIDATE_HINT = "Use 'carteira review' para revisar."
+VAL_OPEN = "sem limite"
+VAL_RANGE = "valor {value} fora da faixa plausível ({min} a {max})"
+VAL_REQUIRED = "indicador obrigatório ausente: {name}"
+VAL_JUMP = "variação de {change}% vs. mês anterior ({previous} -> {value}; limite {limit}%)"
+VAL_MISSING_SOURCE = "página ou trecho de origem ausente"
+VAL_MONTH_MISMATCH = "mês de referência do indicador ({indicator}) difere do documento ({document})"
+VAL_DUPLICATE = "valor {value} difere de outro(s) valor(es) extraído(s) para o mesmo mês: {others}"
+VAL_CROSS = "valor {value} difere do dado da CVM ({cvm}) em {diff}% (tolerância {tol}%)"
+REVIEW_NONE = "Nenhum indicador em revisão."
+REVIEW_TITLE = "{count} indicador(es) em revisão:"
+REVIEW_ITEM = "[{id}] {ticker} {reference} - {name}: {value}"
+REVIEW_ITEM_ISSUE = "    problema: {issue}"
+REVIEW_ITEM_SOURCE = "    origem: página {page} - {snippet}"
+REVIEW_HINT = "Use 'review approve <id>', 'review reject <id>' ou 'review set <id> <valor>'."
+REVIEW_NOT_FOUND = "Indicador {id} não encontrado."
+REVIEW_NO_VALUE = "O indicador {id} não tem valor; use 'review set {id} <valor>' ou 'review reject {id}'."
+REVIEW_INVALID_VALUE = "Valor inválido: '{value}'."
+REVIEW_USAGE = "Uso: review [approve <id> | reject <id> | set <id> <valor>]."
+REVIEW_APPROVED = "Indicador {id} aprovado."
+REVIEW_REJECTED = "Indicador {id} rejeitado."
+REVIEW_SET = "Indicador {id} corrigido para {value} e aprovado (valor extraído original: {original})."

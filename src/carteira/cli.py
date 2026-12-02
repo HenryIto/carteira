@@ -9,7 +9,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from . import collectors, db, importer, inbox, messages
+from . import collectors, db, importer, inbox, messages, validation
 from .extractors import runner
 
 
@@ -239,16 +239,79 @@ def cmd_documents(args: argparse.Namespace, conn) -> int:
     return 0
 
 
+def _print_validation(conn) -> None:
+    result = validation.validate_pending(conn)
+    total = result.valid + result.needs_review
+    if total == 0:
+        print(messages.VALIDATE_NONE)
+        return
+    print(messages.VALIDATE_SUMMARY.format(total=total, valid=result.valid,
+                                           needs_review=result.needs_review, issues=result.issues))
+    if result.needs_review:
+        print(messages.VALIDATE_HINT)
+
+
+def cmd_validate(args: argparse.Namespace, conn) -> int:
+    _print_validation(conn)
+    return 0
+
+
+def cmd_review(args: argparse.Namespace, conn) -> int:
+    parts = args.action or []
+    if parts:
+        action, rest = parts[0], parts[1:]
+        try:
+            if action in ("approve", "reject") and len(rest) == 1:
+                indicator_id = int(rest[0])
+                (validation.approve if action == "approve" else validation.reject)(conn, indicator_id)
+                print((messages.REVIEW_APPROVED if action == "approve"
+                       else messages.REVIEW_REJECTED).format(id=indicator_id))
+                return 0
+            if action == "set" and len(rest) == 2:
+                indicator_id = int(rest[0])
+                validation.set_value(conn, indicator_id, rest[1])
+                row = conn.execute("SELECT value, original_value, unit FROM indicators WHERE id = ?",
+                                   (indicator_id,)).fetchone()
+                print(messages.REVIEW_SET.format(
+                    id=indicator_id, value=messages.format_indicator(row["value"], row["unit"]),
+                    original=messages.format_indicator(row["original_value"], row["unit"])))
+                return 0
+        except ValueError as exc:  # ReviewError, or a non-numeric id
+            msg = str(exc) if isinstance(exc, validation.ReviewError) else messages.REVIEW_USAGE
+            print(messages.ERR_PREFIX.format(message=msg))
+            return 1
+        print(messages.ERR_PREFIX.format(message=messages.REVIEW_USAGE))
+        return 1
+
+    rows = validation.list_review(conn)
+    if not rows:
+        print(messages.REVIEW_NONE)
+        return 0
+    print(messages.REVIEW_TITLE.format(count=len(rows)))
+    for r in rows:
+        print(messages.REVIEW_ITEM.format(
+            id=r["id"], ticker=r["label"], reference=r["reference_month"] or messages.STATUS_NOT_APPLICABLE,
+            name=messages.INDICATOR_LABELS.get(r["name"], r["name"]),
+            value=messages.format_indicator(r["value"], r["unit"])))
+        print(messages.REVIEW_ITEM_ISSUE.format(issue=r["issues"] or ""))
+        print(messages.REVIEW_ITEM_SOURCE.format(
+            page=r["source_page"] or messages.STATUS_NOT_APPLICABLE,
+            snippet=r["source_snippet"] or messages.STATUS_NOT_APPLICABLE))
+    print(messages.REVIEW_HINT)
+    return 0
+
+
 def cmd_extract(args: argparse.Namespace, conn) -> int:
     summary = runner.run_pending(conn)
     total = summary.extracted + len(summary.failed)
     if total == 0:
         print(messages.EXTRACT_NONE)
-        return 0
-    print(messages.EXTRACT_SUMMARY.format(total=total, extracted=summary.extracted,
-                                          failed=len(summary.failed)))
-    for name, reason in summary.failed:
-        print(messages.EXTRACT_FAIL_LINE.format(name=name, reason=reason))
+    else:
+        print(messages.EXTRACT_SUMMARY.format(total=total, extracted=summary.extracted,
+                                              failed=len(summary.failed)))
+        for name, reason in summary.failed:
+            print(messages.EXTRACT_FAIL_LINE.format(name=name, reason=reason))
+    _print_validation(conn)
     return 1 if summary.failed else 0
 
 
@@ -260,9 +323,11 @@ def cmd_indicators(args: argparse.Namespace, conn) -> int:
     print(messages.INDICATORS_TITLE.format(
         ticker=args.ticker, reference=rows[0]["reference_month"] or messages.STATUS_NOT_APPLICABLE))
     print("\n".join(_table(
-        [messages.HDR_INDICATOR, messages.HDR_VALUE_COL, messages.HDR_PAGE, messages.HDR_SNIPPET],
-        [[messages.INDICATOR_LABELS.get(r["name"], r["name"]),
+        [messages.HDR_ID, messages.HDR_INDICATOR, messages.HDR_VALUE_COL, messages.HDR_VALIDATION,
+         messages.HDR_PAGE, messages.HDR_SNIPPET],
+        [[str(r["id"]), messages.INDICATOR_LABELS.get(r["name"], r["name"]),
           messages.format_indicator(r["value"], r["unit"]),
+          messages.VALIDATION_STATUS_LABELS[r["validation_status"]],
           str(r["source_page"]) if r["source_page"] else messages.STATUS_NOT_APPLICABLE,
           r["source_snippet"] or messages.STATUS_NOT_APPLICABLE] for r in rows])))
     return 0
@@ -308,6 +373,10 @@ def build_parser() -> argparse.ArgumentParser:
                             allowed="|".join(messages.DOC_STATUS_LABELS)))
     p_docs.set_defaults(func=cmd_documents)
     sub.add_parser("extract", help=messages.CLI_HELP_EXTRACT).set_defaults(func=cmd_extract)
+    sub.add_parser("validate", help=messages.CLI_HELP_VALIDATE).set_defaults(func=cmd_validate)
+    p_rev = sub.add_parser("review", help=messages.CLI_HELP_REVIEW)
+    p_rev.add_argument("action", nargs="*", help=messages.CLI_HELP_REVIEW_ACTION)
+    p_rev.set_defaults(func=cmd_review)
     p_ind = sub.add_parser("indicators", help=messages.CLI_HELP_INDICATORS)
     p_ind.add_argument("ticker", help=messages.CLI_HELP_TICKER)
     p_ind.set_defaults(func=cmd_indicators)

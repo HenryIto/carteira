@@ -1,0 +1,34 @@
+# Deterministic validation rules for extracted indicators (`carteira validate`).
+# Edit limits here; no code change needed.
+
+[blocking]
+# Warning-severity rules listed here do NOT send an indicator to review
+# (the issue is still recorded). Rules: jump, cross_check.
+non_blocking = []
+
+[range]
+# Plausible range per indicator name. Omit min or max to leave that side open.
+# exclusive_min = true means value must be strictly greater than min.
+vacancy_financial = { min = 0, max = 100 }
+vacancy_physical = { min = 0, max = 100 }
+delinquency = { min = 0, max = 100 }
+dividend_per_share = { min = 0, exclusive_min = true }
+nav_per_share = { min = 0, exclusive_min = true }
+property_count = { min = 0 }
+leverage = { min = 0 }
+wale_years = { min = 0 }
+
+[required]
+# Indicators that must have a value, per asset class (fii, stock, fund, fixed_income).
+fii = ["dividend_per_share", "nav_per_share"]
+
+[jump]
+# Warning when the value changes more than max_pct percent versus the previous month
+# of the same asset. `default` applies to indicators without their own entry.
+default = 30
+dividend_per_share = 40
+
+[cross_check]
+# CVM monthly FII data vs the report: warning when the difference exceeds tolerance_pct.
+dividend_per_share = { tolerance_pct = 15 }
+nav_per_share = { tolerance_pct = 5 }

@@ -22,6 +22,7 @@ def store_indicators(conn: sqlite3.Connection, document, results: list[Indicator
     """Replace the indicators of a document and mark it extracted (one transaction)."""
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with conn:
+        conn.execute("DELETE FROM validation_issues WHERE document_id = ?", (document["id"],))
         conn.execute("DELETE FROM indicators WHERE document_id = ?", (document["id"],))
         conn.executemany(
             "INSERT INTO indicators (asset_id, document_id, reference_month, name, value, unit, "

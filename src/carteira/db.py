@@ -163,7 +163,21 @@ CREATE TABLE IF NOT EXISTS indicators (
     source_page INTEGER,                 -- 1-based PDF page
     source_snippet TEXT,                 -- short text around the number
     extracted_at TEXT NOT NULL,
+    validation_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (validation_status IN ('pending', 'valid', 'needs_review', 'approved', 'rejected')),
+    original_value REAL,                 -- extracted value kept when corrected by hand
+    manually_set INTEGER NOT NULL DEFAULT 0,
     UNIQUE (document_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS validation_issues (
+    id INTEGER PRIMARY KEY,
+    indicator_id INTEGER REFERENCES indicators (id),
+    document_id INTEGER NOT NULL REFERENCES documents (id),
+    rule TEXT NOT NULL,
+    severity TEXT NOT NULL CHECK (severity IN ('warning', 'error')),
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 """
 SCHEMA = (SCHEMA.replace("__DOCUMENTS__", DOCUMENTS_TABLE.replace("__NAME__", "IF NOT EXISTS documents"))
@@ -206,6 +220,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for column in ("cnpj", "cvm_code"):
         if column not in have:
             conn.execute(f"ALTER TABLE assets ADD COLUMN {column} TEXT")
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(indicators)")}
+    for column, ddl in (
+            ("validation_status", "TEXT NOT NULL DEFAULT 'pending' CHECK (validation_status IN "
+             "('pending', 'valid', 'needs_review', 'approved', 'rejected'))"),
+            ("original_value", "REAL"),
+            ("manually_set", "INTEGER NOT NULL DEFAULT 0")):
+        if column not in have:
+            conn.execute(f"ALTER TABLE indicators ADD COLUMN {column} {ddl}")
     conn.commit()
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'documents'").fetchone()["sql"]
     if "extraction_failed" not in sql:
