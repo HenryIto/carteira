@@ -9,7 +9,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from . import collectors, db, importer, inbox, messages, validation
+from . import allocation, collectors, db, importer, inbox, messages, validation
 from .analysis import runner as analysis_runner
 from .analysis.config import ConfigError, load_analyst
 from .analysis.registry import ANALYST_ORDER, SPECS
@@ -468,6 +468,169 @@ def cmd_explain(args: argparse.Namespace, conn) -> int:
     return 0
 
 
+def cmd_candidate(args: argparse.Namespace, conn) -> int:
+    asset = analysis_runner.find_asset(conn, args.ticker)
+    if args.action == "remove":
+        if asset is None:
+            print(messages.ERR_PREFIX.format(message=messages.CANDIDATE_REMOVE_UNKNOWN.format(key=args.ticker)))
+            return 1
+        db.set_candidate(conn, asset["id"], False)
+        has_position = any(p["asset_id"] == asset["id"] for p in db.latest_positions(conn))
+        print(messages.CANDIDATE_REMOVED.format(label=asset["ticker"] or asset["name"])
+              + (messages.CANDIDATE_HAS_POSITION if has_position else ""))
+        return 0
+    if asset is not None:
+        db.set_candidate(conn, asset["id"], True)
+        print(messages.CANDIDATE_ADDED.format(label=asset["ticker"] or asset["name"]))
+        return 0
+    if not args.asset_class:
+        print(messages.ERR_PREFIX.format(message=messages.CANDIDATE_UNKNOWN.format(key=args.ticker)))
+        return 1
+    if args.asset_class not in db.ASSET_CLASSES:
+        print(messages.ERR_PREFIX.format(message=messages.ERR_UNKNOWN_CLASS_CLI.format(
+            value=args.asset_class, allowed=", ".join(db.ASSET_CLASSES))))
+        return 1
+    fixed = args.asset_class == "fixed_income"
+    ticker = None if fixed else args.ticker.upper()
+    name = args.name or args.ticker
+    asset_id = db.upsert_asset(conn, ticker, name, args.asset_class, args.sector)
+    db.set_candidate(conn, asset_id, True)
+    print(messages.CANDIDATE_CREATED.format(label=ticker or name,
+                                            class_name=messages.CLASS_LABELS[args.asset_class]))
+    return 0
+
+
+def _fmt_reason(line: "allocation.Line") -> str:
+    r = line.reasons[0]
+    score = messages.format_decimal(r["score"], 1)
+    coverage = messages.format_decimal(r["coverage"] * 100, 0)
+    if line.kind == "class_value":
+        return messages.LINE_REASON_FIXED.format(score=score, coverage=coverage, run=r["run_id"])
+    parts = [messages.LINE_REASON.format(
+        score=score, coverage=coverage, weight=messages.format_decimal(r["weight_pct"], 1),
+        price=messages.LINE_PRICE.format(price=messages.format_brl(r["price_cents"]), date=r["price_date"]),
+        run=r["run_id"])]
+    if r.get("cap"):
+        parts.append(messages.LINE_CAP[r["cap"]])
+    if r.get("carried_units"):
+        parts.append(messages.LINE_CARRY.format(units=r["carried_units"]))
+    return "; ".join(parts)
+
+
+def _fmt_exclusion(code: str, params: dict) -> str:
+    fmt = dict(params)
+    if code == "blocking_alert":
+        fmt["alert"] = messages.ALERT_SHORT[params["code"]]
+    for key in ("score", "min"):
+        if key in fmt:
+            fmt[key] = messages.format_decimal(fmt[key], 1)
+    if code == "coverage_below":
+        fmt["coverage"] = messages.format_decimal(params["coverage"] * 100, 0)
+        fmt["min"] = messages.format_decimal(params["min"] * 100, 0)
+    return messages.EXCLUSION_TEXTS[code].format(**fmt)
+
+
+def _print_plan(plan: "allocation.Plan", cfg: "allocation.AllocConfig", explain: bool) -> None:
+    brl = messages.format_brl
+    if plan.stale_warning:
+        print(messages.APORTE_STALE_WARNING.format(
+            share=messages.format_decimal(float(plan.stale_share) * 100, 0), count=len(plan.stale_assets),
+            total=len(plan.decisions), limit=messages.format_decimal(float(cfg.max_stale_share) * 100, 0)))
+        print("\n".join(messages.APORTE_STALE_ITEM.format(label=x) for x in plan.stale_assets))
+        print()
+    print(messages.APORTE_TITLE.format(
+        contribution=brl(plan.contribution_cents), portfolio=brl(plan.portfolio_cents),
+        after=brl(plan.portfolio_cents + plan.contribution_cents)))
+    print()
+    print(messages.APORTE_CLASS_TITLE)
+    print("\n".join(_table(
+        [messages.HDR_CLASS, messages.HDR_TARGET, messages.HDR_CURRENT, messages.HDR_BUDGET],
+        [[messages.CLASS_LABELS[c.asset_class], f"{messages.format_decimal(Decimal(c.target_bp) / 100)}%",
+          f"{messages.format_decimal(_pct(c.value_cents, plan.portfolio_cents))}%", brl(c.final_budget_cents)]
+         for c in plan.classes if c.target_bp or c.budget_cents])))
+    if explain:
+        print()
+        print(messages.EXPLAIN_CLASS_TITLE)
+        print("\n".join(_table(
+            [messages.HDR_CLASS, messages.HDR_TARGET, messages.HDR_CURRENT, messages.HDR_TARGET_AFTER,
+             messages.HDR_GAP, messages.HDR_BUDGET, messages.HDR_REASON],
+            [[messages.CLASS_LABELS[c.asset_class], f"{messages.format_decimal(Decimal(c.target_bp) / 100)}%",
+              brl(c.value_cents), brl(c.target_value_cents), brl(c.gap_cents), brl(c.budget_cents),
+              messages.BASIS_LABELS[c.basis]] for c in plan.classes if c.target_bp or c.value_cents])))
+        for c in plan.classes:
+            if c.budget_cents != c.final_budget_cents:
+                print(messages.EXPLAIN_CLASS_MOVED.format(
+                    class_name=messages.CLASS_LABELS[c.asset_class], amount=brl(c.budget_cents)))
+    print()
+    print(messages.APORTE_LINES_TITLE)
+    buys = [ln for ln in plan.lines if ln.kind in ("buy", "class_value")]
+    if buys:
+        print("\n".join(_table(
+            [messages.HDR_TICKER, messages.HDR_CLASS, messages.HDR_UNITS, messages.HDR_AMOUNT,
+             messages.HDR_SCORE, messages.HDR_REASON],
+            [[ln.label, messages.CLASS_LABELS[ln.asset_class],
+              messages.APORTE_CLASS_VALUE_NOTE if ln.kind == "class_value" else str(ln.units),
+              brl(ln.amount_cents), messages.format_decimal(ln.score, 1), _fmt_reason(ln)] for ln in buys])))
+    else:
+        print(messages.APORTE_NO_LINES)
+    reserves = [ln for ln in plan.lines if ln.kind == "reserve"]
+    if reserves:
+        print()
+        print(messages.APORTE_RESERVE_TITLE)
+        for ln in reserves:
+            print("  " + messages.RESERVE_TEXTS[ln.reasons[0]["code"]].format(
+                class_name=messages.CLASS_LABELS.get(ln.asset_class, ""), amount=brl(ln.amount_cents)))
+    leftovers = [ln for ln in plan.lines if ln.kind == "leftover"]
+    if leftovers:
+        print()
+        print(messages.APORTE_LEFTOVER_TITLE)
+        for ln in leftovers:
+            print("  " + messages.LEFTOVER_TEXT.format(
+                class_name=messages.CLASS_LABELS[ln.asset_class], amount=brl(ln.amount_cents)))
+    if explain:
+        print()
+        print(messages.EXPLAIN_ASSETS_TITLE)
+        rows = []
+        for d in plan.decisions:
+            a = d.asset
+            if d.eligible:
+                decision = messages.EXPLAIN_INCLUDED
+                why = messages.EXPLAIN_ELIGIBLE_OK.format(
+                    score=messages.format_decimal(a.score, 1), coverage=messages.format_decimal(a.coverage * 100, 0))
+            else:
+                decision = messages.EXPLAIN_EXCLUDED
+                why = "; ".join(_fmt_exclusion(code, params) for code, params in d.reasons)
+            rows.append([a.label, messages.CLASS_LABELS[a.asset_class],
+                         brl(a.value_cents) + (" *" if a.approx else "") if a.has_position
+                         else messages.EXPLAIN_WITHOUT_POSITION, decision, why])
+        print("\n".join(_table([messages.HDR_ASSET, messages.HDR_CLASS, messages.HDR_POSITION,
+                                messages.HDR_DECISION, messages.HDR_REASON], rows)))
+    if any(d.asset.approx for d in plan.decisions):
+        print()
+        print(messages.APORTE_APPROX)
+    bought = sum(ln.amount_cents for ln in buys)
+    print()
+    print(messages.APORTE_TOTAL.format(
+        bought=brl(bought), reserve=brl(sum(ln.amount_cents for ln in reserves)),
+        leftover=brl(sum(ln.amount_cents for ln in leftovers)), contribution=brl(plan.contribution_cents)))
+
+
+def cmd_aporte(args: argparse.Namespace, conn) -> int:
+    try:
+        cents = allocation.parse_brl(args.value)
+        cfg = allocation.load_config()
+        plan = allocation.run(conn, cents, cfg)
+    except allocation.AllocationError as exc:
+        print(messages.ERR_PREFIX.format(message=exc), file=sys.stderr)
+        return 1
+    if not plan.decisions:
+        print(messages.APORTE_NO_ASSETS)
+        return 0
+    _print_plan(plan, cfg, args.explain)
+    print(messages.APORTE_SAVED.format(id=allocation.save(conn, plan, cfg.config_hash)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     allowed = ", ".join(db.ASSET_CLASSES)
     parser = argparse.ArgumentParser(prog="carteira", description=messages.CLI_DESCRIPTION)
@@ -527,6 +690,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_ex = sub.add_parser("explain", help=messages.CLI_HELP_EXPLAIN)
     p_ex.add_argument("ticker", help=messages.CLI_HELP_EXPLAIN_TICKER)
     p_ex.set_defaults(func=cmd_explain)
+
+    p_cand = sub.add_parser("candidate", help=messages.CLI_HELP_CANDIDATE)
+    p_cand.add_argument("action", choices=["add", "remove"], help=messages.CLI_HELP_CANDIDATE_ACTION)
+    p_cand.add_argument("ticker", help=messages.CLI_HELP_CANDIDATE_TICKER)
+    p_cand.add_argument("--class", dest="asset_class",
+                        help=messages.CLI_HELP_CANDIDATE_CLASS.format(allowed=", ".join(db.ASSET_CLASSES)))
+    p_cand.add_argument("--name", help=messages.CLI_HELP_CANDIDATE_NAME)
+    p_cand.add_argument("--sector", help=messages.CLI_HELP_CANDIDATE_SECTOR)
+    p_cand.set_defaults(func=cmd_candidate)
+
+    p_ap = sub.add_parser("aporte", help=messages.CLI_HELP_APORTE)
+    p_ap.add_argument("value", help=messages.CLI_HELP_APORTE_VALUE)
+    p_ap.add_argument("--explain", action="store_true", help=messages.CLI_HELP_APORTE_EXPLAIN)
+    p_ap.set_defaults(func=cmd_aporte)
     return parser
 
 

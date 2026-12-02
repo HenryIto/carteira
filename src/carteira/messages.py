@@ -383,3 +383,98 @@ SET_FI_NOTHING = "Nada a alterar: informe --rating, --fgc e/ou --liquidity."
 SET_FI_BAD_FGC = "Valor inválido para --fgc: use sim ou nao."
 SET_FI_NO_POSITION = "O ativo '{key}' não tem posição importada."
 SET_FI_DONE = "Campos de renda fixa de '{name}' atualizados."
+
+
+# --- Contribution allocation (candidate / aporte) ---------------------------
+CLI_HELP_CANDIDATE = "marca ou desmarca um ativo como candidato a novos aportes"
+CLI_HELP_CANDIDATE_ACTION = "add (marcar) ou remove (desmarcar)"
+CLI_HELP_CANDIDATE_TICKER = "ticker (ou nome, na renda fixa) do ativo"
+CLI_HELP_CANDIDATE_CLASS = "classe, para cadastrar um ativo ainda desconhecido: {allowed}"
+CLI_HELP_CANDIDATE_NAME = "nome, para cadastrar um ativo ainda desconhecido"
+CLI_HELP_CANDIDATE_SECTOR = "setor, para cadastrar um ativo ainda desconhecido"
+CLI_HELP_APORTE = "recomenda como dividir um novo aporte (só recomenda; não faz ordens nem vendas)"
+CLI_HELP_APORTE_VALUE = "valor do aporte no formato brasileiro (ex.: 1.500,00)"
+CLI_HELP_APORTE_EXPLAIN = "mostra as lacunas por classe e por que cada ativo entrou ou ficou de fora"
+
+CANDIDATE_ADDED = "'{label}' marcado como candidato."
+CANDIDATE_REMOVED = "'{label}' não é mais candidato."
+CANDIDATE_CREATED = "'{label}' cadastrado ({class_name}) e marcado como candidato."
+CANDIDATE_UNKNOWN = ("Ativo '{key}' não encontrado. Para cadastrar um ativo novo informe "
+                     "--class (e, se quiser, --name e --sector).")
+CANDIDATE_REMOVE_UNKNOWN = "Ativo '{key}' não encontrado."
+CANDIDATE_HAS_POSITION = " (ele continua na lista por ter posição)"
+
+ALLOC_BAD_VALUE = "valor inválido: '{value}' (use o formato brasileiro, ex.: 1.500,00)"
+ALLOC_VALUE_NOT_POSITIVE = "o aporte deve ser maior que zero"
+ALLOC_CFG_NOT_FOUND = "arquivo de configuração do aporte não encontrado: {path}"
+ALLOC_CFG_INVALID = "configuração do aporte inválida: {detail}"
+ALLOC_CFG_MISSING = "configuração do aporte: falta a chave '{key}'"
+ALLOC_CFG_UNKNOWN = "configuração do aporte: chave desconhecida '{key}'"
+ALLOC_CFG_RANGE = "configuração do aporte: '{key}' deve ser um número entre {low} e {high}"
+ALLOC_CFG_ALERTS = "configuração do aporte: blocking_alerts deve usar apenas estes códigos: {valid}"
+ALLOC_CFG_FALLBACK = "configuração do aporte: fallback.mode deve ser um de: {valid}"
+
+APORTE_STALE_WARNING = ("!!! ATENÇÃO: {share}% dos ativos ({count} de {total}) estão com dados "
+                        "desatualizados (limite: {limit}%). Atualize os dados antes de decidir. !!!")
+APORTE_STALE_ITEM = "    desatualizado: {label}"
+APORTE_TITLE = "Aporte de {contribution} (carteira atual {portfolio}; após o aporte {after})"
+APORTE_NO_ASSETS = "Nenhum ativo com posição ou marcado como candidato: nada a recomendar."
+APORTE_CLASS_TITLE = "Orçamento por classe"
+APORTE_LINES_TITLE = "Compras recomendadas (só recomendação; nenhuma ordem é enviada)"
+APORTE_NO_LINES = "  (nenhuma compra recomendada)"
+APORTE_RESERVE_TITLE = "Reserva"
+APORTE_LEFTOVER_TITLE = "Sobra"
+APORTE_TOTAL = "Total recomendado em compras: {bought} | reserva: {reserve} | sobra: {leftover} | aporte: {contribution}"
+APORTE_SAVED = "Recomendação #{id} gravada no histórico."
+APORTE_CLASS_VALUE_NOTE = "valor para a classe"
+APORTE_APPROX = "(*) valor aproximado: renda fixa a valor aplicado ou ativo sem cotação (preço de custo)"
+
+HDR_CLASS = "Classe"
+HDR_TARGET = "Meta"
+HDR_CURRENT = "Atual"
+HDR_BUDGET = "Orçamento"
+HDR_TARGET_AFTER = "Meta após aporte"
+HDR_GAP = "Lacuna"
+HDR_UNITS = "Qtde"
+HDR_AMOUNT = "Valor"
+HDR_REASON = "Motivo"
+HDR_DECISION = "Decisão"
+HDR_ASSET = "Ativo"
+HDR_POSITION = "Posição"
+
+BASIS_LABELS = {
+    "gap": "proporcional à lacuna",
+    "target": "sem lacuna: proporcional à meta",
+    "none": "sem orçamento",
+}
+EXPLAIN_CLASS_TITLE = "Lacunas por classe (valores após o aporte)"
+EXPLAIN_CLASS_MOVED = "  {class_name}: orçamento de {amount} redistribuído para outras classes (sem ativo elegível)"
+EXPLAIN_ASSETS_TITLE = "Elegibilidade dos ativos"
+EXPLAIN_INCLUDED = "incluído"
+EXPLAIN_EXCLUDED = "excluído"
+EXPLAIN_WITH_POSITION = "sim"
+EXPLAIN_WITHOUT_POSITION = "candidato"
+EXPLAIN_ELIGIBLE_OK = "nota {score}, cobertura {coverage}%, sem alerta bloqueante"
+EXCLUSION_TEXTS = {
+    "class_unsupported": "classe sem analista (fundos não são avaliados)",
+    "no_analysis": "sem análise: rode 'carteira analyze'",
+    "not_rated": "sem nota (não avaliado)",
+    "score_below": "nota {score} abaixo do mínimo de {min}",
+    "coverage_below": "cobertura {coverage}% abaixo do mínimo de {min}%",
+    "blocking_alert": "alerta bloqueante: {alert}",
+    "no_price": "sem cotação na tabela prices",
+}
+
+RESERVE_TEXTS = {
+    "no_eligible_asset": "{class_name}: {amount} mantidos em reserva — nenhum ativo elegível na classe "
+                         "(não foi forçada uma escolha fraca)",
+    "no_targets": "{amount} mantidos em reserva — não há metas de alocação definidas (use set-target)",
+}
+LEFTOVER_TEXT = "{class_name}: {amount} (sobra: não cabe em unidades inteiras, no valor mínimo da ordem ou nos limites por ativo)"
+
+LINE_REASON = ("nota {score}, cobertura {coverage}%, {weight}% do orçamento da classe; "
+               "{price}; análise #{run}")
+LINE_REASON_FIXED = "melhor nota elegível da classe: nota {score}, cobertura {coverage}%; análise #{run}"
+LINE_PRICE = "cotação {price} em {date} (tabela prices)"
+LINE_CAP = {"asset": "limitado pelo teto por ativo", "class": "limitado pelo teto por ativo na classe"}
+LINE_CARRY = "inclui {units} un. da sobra repassada"

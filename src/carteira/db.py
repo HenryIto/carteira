@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS assets (
         CHECK (asset_class IN ('stock', 'fii', 'fund', 'fixed_income')),
     sector TEXT,
     cnpj TEXT,                           -- 14 digits, no punctuation (FIIs, companies)
-    cvm_code TEXT                        -- CVM registration code, no leading zeros (companies)
+    cvm_code TEXT,                       -- CVM registration code, no leading zeros (companies)
+    is_candidate INTEGER NOT NULL DEFAULT 0   -- 1 = considered for new contributions without a position
 );
 -- Fixed income has no ticker: identify it by name.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_name_no_ticker
@@ -222,6 +223,28 @@ CREATE TABLE IF NOT EXISTS analysis_alerts (
     code TEXT NOT NULL,
     message TEXT NOT NULL
 );
+
+-- Contribution recommendations: history is kept, nothing is overwritten.
+CREATE TABLE IF NOT EXISTS recommendations (
+    id INTEGER PRIMARY KEY,
+    run_at TEXT NOT NULL,
+    contribution_cents INTEGER NOT NULL,
+    config_hash TEXT NOT NULL,           -- sha256 of config/allocation.toml
+    analysis_run_id INTEGER              -- highest analysis run among the scores used
+);
+
+CREATE TABLE IF NOT EXISTS recommendation_lines (
+    id INTEGER PRIMARY KEY,
+    recommendation_id INTEGER NOT NULL REFERENCES recommendations (id),
+    asset_id INTEGER REFERENCES assets (id),   -- NULL for reserve rows without an asset
+    asset_class TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('buy', 'class_value', 'reserve', 'leftover')),
+    units INTEGER,                       -- whole units (stocks/FIIs); NULL otherwise
+    amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+    score REAL,
+    coverage REAL,
+    reasons TEXT NOT NULL                -- JSON text: list of {"code": ..., params}
+);
 """
 SCHEMA = (SCHEMA.replace("__DOCUMENTS__", DOCUMENTS_TABLE.replace("__NAME__", "IF NOT EXISTS documents"))
           .replace("__DOCUMENTS_INDEX__", DOCUMENTS_INDEX))
@@ -263,6 +286,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for column in ("cnpj", "cvm_code"):
         if column not in have:
             conn.execute(f"ALTER TABLE assets ADD COLUMN {column} TEXT")
+    if "is_candidate" not in have:
+        conn.execute("ALTER TABLE assets ADD COLUMN is_candidate INTEGER NOT NULL DEFAULT 0")
     have = {r["name"] for r in conn.execute("PRAGMA table_info(indicators)")}
     for column, ddl in (
             ("validation_status", "TEXT NOT NULL DEFAULT 'pending' CHECK (validation_status IN "
@@ -427,6 +452,12 @@ def set_fixed_income_fields(conn: sqlite3.Connection, asset_id: int, credit_rati
             conn.execute(f"UPDATE positions SET {column} = ? WHERE id = ?", (value, row["id"]))
     conn.commit()
     return True
+
+
+def set_candidate(conn: sqlite3.Connection, asset_id: int, flag: bool) -> None:
+    """Flag (or unflag) an asset as a candidate for new contributions."""
+    with conn:
+        conn.execute("UPDATE assets SET is_candidate = ? WHERE id = ?", (int(flag), asset_id))
 
 
 def position_value_cents(row: sqlite3.Row) -> int:
