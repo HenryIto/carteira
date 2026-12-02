@@ -36,6 +36,9 @@ Python 3.11+, SQLite, pytest.
 - Local only: bind to 127.0.0.1, usage statistics off, no external requests, fonts or CDNs.
 - Charts: Streamlit built-ins (Altair) only. Every page gets an AppTest smoke test in `tests/test_ui.py`.
 
+## Ongoing work
+- Candidate search (steps 1–2 done, 3–4 next): read `docs/candidate_search.md` before continuing it.
+
 ## Tests
 ```bash
 .venv\Scripts\activate
