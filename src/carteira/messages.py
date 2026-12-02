@@ -110,7 +110,9 @@ CLI_HELP_UNIVERSE_CLASS = "só uma classe: stock ou fii"
 RANK_CFG_BOOL = "config/candidates.toml: '{key}' deve ser true ou false"
 RANK_CFG_LIST = "config/candidates.toml: '{key}' deve ser uma lista de textos, ex.: [\"A\", \"B\"]"
 RANK_CFG_PUBLIC = "config/candidates.toml: público-alvo '{value}' desconhecido; use: {allowed}"
-RANK_ANALYST_CFG = "config/analysts/fii.toml inválido: {detail}"
+RANK_ANALYST_CFG = "{file} inválido: {detail}"
+RANK_NO_STATEMENTS = ("As demonstrações (DFP/ITR) das empresas do universo ainda não foram baixadas. Rode "
+                      "'carteira update --only universe' ou use Dados → Atualizar.")
 RANK_NOTE_SOURCE = "CVM, informe mensal de FII {file} ({rows})"
 RANK_NOTE_NAV = ("valor patrimonial da cota R$ {nav} = patrimônio líquido {worth} ÷ {shares} cotas em {month} "
                  "({source})")
@@ -127,12 +129,32 @@ RANK_NOTE_MISSING = {
     "property_count": "número de imóveis só vem do relatório gerencial (PDF), que não existe para ativos do universo",
     "pvp": "sem preço: só os primeiros da lista curta têm cotação buscada",
     "dy_vs_cdi": "sem preço (ou sem 12 meses de dividendos, ou sem CDI): só a lista curta tem cotação buscada",
+    "pe": "sem preço: só os primeiros da lista curta têm cotação buscada",
+    "pb": "sem preço: só os primeiros da lista curta têm cotação buscada",
 }
+RANK_NOTE_SHARES_SOURCE = "CVM, composição do capital {type} de {ref}, arquivo {file} ({rows})"
+RANK_SHARE_CLASSES = {"ordinary": "ON", "preferred": "PN"}
+RANK_NOTE_CAP_PART = "{ticker} {price} em {date} (fonte {source}) × {shares} ações {cls}{estimated}"
+RANK_NOTE_CAP_ESTIMATED = " (ESTIMADO: classe sem cotação própria, usado o preço da outra classe)"
+RANK_NOTE_CAP = "valor de mercado {cap} = {parts}, sem ações em tesouraria ({source})"
+RANK_NOTE_PE = "{cap} ÷ lucro líquido 12m {ni} ({source})"
+RANK_NOTE_PE_LOSS = "lucro líquido 12m {ni} não positivo: P/L sem sentido ({source})"
+RANK_NOTE_PB = "{cap} ÷ patrimônio líquido {equity} ({source})"
+RANK_NOTE_NO_SHARES = "quantidade de ações não informada à CVM (composição do capital) até a última demonstração"
+RANK_NOTE_NO_PRICE = "sem cotação recente das ações ON/PN da empresa"
 RANK_STATUS = {"rated": "Pontuado", "not_rated": "Cobertura insuficiente", "no_criteria_set": "Tipo sem critérios",
-               "pre_only": "Sem preço (fora da lista curta)"}
-RANK_STATUS_ICON = {"rated": "✓", "not_rated": "⚠", "no_criteria_set": "✗", "pre_only": "…"}
+               "pre_only": "Sem preço (fora da lista curta)",
+               "no_price": "Sem cotação recente (pode não ser mais negociada)"}
+RANK_STATUS_ICON = {"rated": "✓", "not_rated": "⚠", "no_criteria_set": "✗", "pre_only": "…", "no_price": "⚠"}
 RANK_HOLDING = {"candidate": "já é candidato", "registered": "já cadastrado"}
 RANK_EXCLUSIONS = {
+    "registration": "registro na CVM não ativo",
+    "issuer_status": "situação do emissor fora da lista (ex.: pré-operacional, recuperação judicial)",
+    "unsupported_sector": "setor não avaliado pelo analista (bancos, seguradoras…)",
+    "units_only": "só negociada como unit",
+    "no_statements": "sem DFP/ITR",
+    "old_statements": "última DFP/ITR antiga",
+    "equity": "patrimônio líquido abaixo do mínimo ou negativo",
     "target_public": "público-alvo fora da lista",
     "exclusive": "fundo exclusivo",
     "fiagro": "FIAGRO",
@@ -147,28 +169,38 @@ RANK_SUMMARY = ("{ranked} ativo(s) passaram nos filtros; informe CVM mais recent
 RANK_EXCLUDED = "Fora do ranking: {items}"
 RANK_EXCLUDED_ITEM = "{count} {reason}"
 RANK_PRICE_FAILURES = "Sem cotação para {count} ativo(s) da lista curta: {items}"
-RANK_LIMITS = ("Limitações: vacância, inadimplência e WALE só existem nos relatórios gerenciais (PDF), então a "
-               "cobertura dos FIIs do universo é menor que a dos seus ativos; o dividendo por cota é estimado "
-               "pelo DY informado à CVM. Nada aqui é recomendação: é uma lista para você examinar.")
-RANK_CLI_LINE = "{pos:>3}. {ticker:<8} {score:>5}  cobertura {coverage:>4}  {status}{kind}{holding}"
+RANK_LIMITS = {
+    "fii": ("Limitações: vacância, inadimplência e WALE só existem nos relatórios gerenciais (PDF), então a "
+            "cobertura dos FIIs do universo é menor que a dos seus ativos; o dividendo por cota é estimado "
+            "pelo DY informado à CVM. Nada aqui é recomendação: é uma lista para você examinar."),
+    "stock": ("Limitações: bancos e seguradoras ficam de fora (o analista de ações não os avalia); o valor de mercado "
+              "usa a última cotação de cada classe (ON/PN) × ações da composição do capital informada à CVM; não há "
+              "dado de liquidez (volume negociado): confira antes de comprar. Nada aqui é recomendação: é uma lista "
+              "para você examinar."),
+}
+RANK_CLI_LINE = "{pos:>3}. {ticker:<13} {score:>5}  cobertura {coverage:>4}  {status}{kind}{holding}"
 RANK_CLI_KIND = " · {kind}"
 RANK_CLI_HOLDING = " · {holding}"
 RANK_CLI_CRITERION = "       {name}: {value} → nota {score} (peso {weight}) · {note}"
 RANK_CLI_MORE = "… mais {count} ativo(s) fora da lista curta (sem cotação ou tipo sem critérios). Use --all para ver todos."
-RANK_CLI_NONE = "Nenhum ranking calculado ainda. Rode 'carteira rank'."
+RANK_CLI_NONE = "Nenhum ranking calculado ainda. Rode 'carteira rank --class {asset_class}'."
 RANK_RUNNING = "Calculando o ranking (cotação só para a lista curta de {count} ativo(s))…"
-CLI_HELP_RANK = "ranking do mercado: pontua os FIIs do universo da CVM com os mesmos critérios do analista"
+CLI_HELP_RANK = ("ranking do mercado: pontua os FIIs ou as ações do universo da CVM com os mesmos critérios do "
+                 "analista")
+CLI_HELP_RANK_CLASS = "classe: fii (padrão) ou stock (ações)"
 CLI_HELP_RANK_NO_PRICES = "não busca cotações (sem internet): só a nota dos critérios que dispensam preço"
 CLI_HELP_RANK_LAST = "só mostra o último ranking gravado, sem recalcular"
 CLI_HELP_RANK_ALL = "mostra todos os ativos, inclusive os fora da lista curta"
 CLI_HELP_RANK_DETAIL = "mostra os números e a fonte de cada critério"
 UI_RANK_TITLE = "Ranking do mercado"
-UI_RANK_CAPTION = ("FIIs do cadastro da CVM pontuados com os mesmos critérios e pesos do analista de FIIs. Filtros e "
-                   "tamanho da lista curta em config/candidates.toml. Ações e renda fixa virão depois.")
+UI_RANK_CAPTION = ("FIIs e ações do cadastro da CVM pontuados com os mesmos critérios e pesos dos analistas "
+                   "(config/analysts/). Filtros e tamanho da lista curta em config/candidates.toml. Renda fixa virá "
+                   "depois.")
+UI_RANK_CLASS = "Classe"
 UI_RANK_RUN = "Calcular ranking"
 UI_RANK_RUN_NO_PRICES = "Calcular sem cotações"
 UI_RANK_RUN_HELP = ("Busca a cotação (Yahoo Finance) só da lista curta. 'Sem cotações' não usa a internet: P/VP e "
-                    "DY ficam sem dado.")
+                    "DY (FIIs) ou P/L e P/VP (ações) ficam sem dado.")
 UI_RANK_NONE = "Nenhum ranking calculado ainda."
 UI_RANK_COL_POS = "#"
 UI_RANK_COL_TICKER = "Ticker"
@@ -180,6 +212,9 @@ UI_RANK_COL_COVERAGE = "Cobertura"
 UI_RANK_COL_STATUS = "Situação"
 UI_RANK_COL_PRICE = "Cotação"
 UI_RANK_COL_WORTH = "Patrimônio"
+UI_RANK_COL_EQUITY = "Patrimônio líquido"
+UI_RANK_COL_SECTOR = "Setor"
+UI_RANK_COL_MARKET_CAP = "Valor de mercado"
 UI_RANK_COL_HOLDING = "Na carteira"
 UI_RANK_STATUS = "{icon} {label}"
 UI_RANK_SHOW_ALL = "Mostrar também os fora da lista curta"

@@ -194,6 +194,43 @@ CREATE TABLE IF NOT EXISTS universe_ticker (
     source_rows TEXT NOT NULL
 );
 
+-- Statements (DFP/ITR, same lines and rules as company_statements) and share counts (composicao_capital) of every
+-- company with an exchange ticker in the universe, keyed by CNPJ digits.
+CREATE TABLE IF NOT EXISTS universe_company_statements (
+    cnpj TEXT NOT NULL,
+    reference_date TEXT NOT NULL,
+    period_type TEXT NOT NULL CHECK (period_type IN ('DFP', 'ITR')),
+    period_start TEXT,
+    revenue_cents INTEGER,
+    net_income_cents INTEGER,
+    ebit_cents INTEGER,
+    equity_cents INTEGER,
+    gross_debt_cents INTEGER,
+    cash_cents INTEGER,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL,
+    PRIMARY KEY (cnpj, reference_date, period_type)
+);
+
+CREATE TABLE IF NOT EXISTS universe_company_shares (
+    cnpj TEXT NOT NULL,
+    reference_date TEXT NOT NULL,
+    period_type TEXT NOT NULL CHECK (period_type IN ('DFP', 'ITR')),
+    ordinary INTEGER NOT NULL,           -- shares of the paid-in capital (QT_ACAO_*_CAP_INTEGR)
+    preferred INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    ordinary_treasury INTEGER NOT NULL,  -- held in treasury (QT_ACAO_*_TESOURO)
+    preferred_treasury INTEGER NOT NULL,
+    treasury INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL,
+    PRIMARY KEY (cnpj, reference_date, period_type)
+);
+
 -- Market ranking of the universe (candidate search, step 3). NEVER mixed with analysis_* (asset scores):
 -- universe assets are not in `assets`. Every run is kept and carries the config hash (analyst + candidates).
 CREATE TABLE IF NOT EXISTS universe_prices (
@@ -222,17 +259,18 @@ CREATE TABLE IF NOT EXISTS universe_rank_scores (
     ticker TEXT NOT NULL,
     cnpj TEXT NOT NULL,
     name TEXT NOT NULL,
-    kind TEXT,                           -- FII type (brick / paper / fof / hybrid / unknown)
+    kind TEXT,                           -- FII type (brick / paper / fof / hybrid / unknown); stock: CVM sector
     criteria_set TEXT,                   -- NULL: no criteria set for the type
-    net_worth_cents INTEGER,
+    net_worth_cents INTEGER,             -- FII net worth; stock: equity (size, tie-break)
     pre_score REAL,                      -- criteria that need no price
     shortlisted INTEGER NOT NULL,        -- 1: price fetched and fully scored
     total_score REAL,                    -- NULL when not rated or not shortlisted
     coverage REAL NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('rated', 'not_rated', 'no_criteria_set', 'pre_only')),
+    status TEXT NOT NULL CHECK (status IN ('rated', 'not_rated', 'no_criteria_set', 'pre_only', 'no_price')),
     price_cents INTEGER,
     price_date TEXT,
-    price_source TEXT
+    price_source TEXT,
+    market_cap_cents INTEGER             -- stocks: last closes x shares outstanding (P/E, P/B)
 );
 
 CREATE TABLE IF NOT EXISTS universe_rank_criteria (
@@ -448,6 +486,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     have = {r["name"] for r in conn.execute("PRAGMA table_info(analysis_scores)")}
     if "reason" not in have:
         conn.execute("ALTER TABLE analysis_scores ADD COLUMN reason TEXT")
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'universe_rank_scores'").fetchone()["sql"]
+    if "no_price" not in sql:
+        _rebuild_rank_scores(conn)
     have = {r["name"] for r in conn.execute("PRAGMA table_info(recommendations)")}
     if "snapshot" not in have:
         conn.execute("ALTER TABLE recommendations ADD COLUMN snapshot TEXT")
@@ -455,6 +496,24 @@ def _migrate(conn: sqlite3.Connection) -> None:
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'documents'").fetchone()["sql"]
     if "extraction_failed" not in sql:
         _rebuild_documents(conn)
+
+
+def _rebuild_rank_scores(conn: sqlite3.Connection) -> None:
+    """Copy universe_rank_scores into the current layout (status 'no_price', column market_cap_cents)."""
+    start = SCHEMA.index("CREATE TABLE IF NOT EXISTS universe_rank_scores")
+    ddl = SCHEMA[start:SCHEMA.index("\n);", start) + 3].replace("IF NOT EXISTS universe_rank_scores",
+                                                                  "universe_rank_scores_new")
+    old = [r["name"] for r in conn.execute("PRAGMA table_info(universe_rank_scores)")]
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with conn:
+            conn.execute(ddl)
+            conn.execute(f"INSERT INTO universe_rank_scores_new ({', '.join(old)}) "
+                         f"SELECT {', '.join(old)} FROM universe_rank_scores")
+            conn.execute("DROP TABLE universe_rank_scores")
+            conn.execute("ALTER TABLE universe_rank_scores_new RENAME TO universe_rank_scores")
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def _rebuild_documents(conn: sqlite3.Connection) -> None:

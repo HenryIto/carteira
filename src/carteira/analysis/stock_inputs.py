@@ -54,6 +54,13 @@ def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
     for name in VALUATION_INPUTS:
         if shares_outstanding(conn, asset) is None:
             out.values[name] = InputValue(name, None, note=messages.NOTE_NO_SHARES)
+    statement_inputs(rows, settings, today, out)
+    return out
+
+
+def statement_inputs(rows, settings: dict, today: date, out: AssetInputs) -> AssetInputs:
+    """Statement-based inputs (STATEMENT_INPUTS) into `out`. Pure: `rows` are company_statements-like rows
+    (reference_date, period_type, period_start, *_cents, source_file) sorted by reference date."""
     if not rows:
         return out
     stmts = ttm.index_statements(rows)

@@ -54,13 +54,35 @@ it does not reload modules outside `src/carteira/ui/`, so changed modules (e.g. 
   criterion). CLI: `carteira rank [--no-prices] [--last] [--all] [--detail]`.
 - Real-file check (no prices, Yahoo blocked in the cloud session): 129 FIIs pass the filters out of 500.
 
-## Next
+### Step 3b — market ranking of stocks
+- Statements of every listed company: `collectors/cvm.parse_statement_lines` (generic, any key; `parse_statements`
+  for held assets is a thin wrapper, same rules: consolidated preferred, newest version, current period only) and
+  `parse_share_counts` (member `composicao_capital` of the same DFP/ITR zips: ON/PN shares and treasury). Run by the
+  universe collector for companies with an exchange ticker into `universe_company_statements` /
+  `universe_company_shares` (keyed by CNPJ). `sources.toml [universe] statements_years_back = 2`: growth and the
+  8-quarter consistency need the DFP two years back.
+- Inputs `analysis/universe_inputs.build_stock_inputs`: the stock analyst's statement inputs
+  (`stock_inputs.statement_inputs`, pure, shared with held assets) plus P/E and P/B from the market value =
+  sum per class (ON, PN) of last close x shares outstanding (treasury excluded). A class without its own close uses
+  the other class's price, flagged ESTIMATED. Units are never priced. `price_max_age_days` in `stock.toml [settings]`.
+- Filters `config/candidates.toml [universe_stock_filters]`: registration "Ativo", issuer "Fase Operacional",
+  sectors the analyst does not rate (banks, insurers: `unsupported_sector_keywords`), units only, no / old
+  statements (`max_statement_age_months`), equity <= 0 or below `min_equity_brl`. Pure: `universe_rank.stock_exclusion`.
+- Flow `services/universe_rank.run_stock` (dispatcher `run(conn, asset_class)`): one entry per COMPANY (its ON/PN
+  tickers together, `ticker` = "PETR3, PETR4"); pre-score without P/E, P/B -> shortlist of companies -> closes of
+  all their ON/PN tickers -> full score. A shortlisted company without a usable close is `no_price` (never rated):
+  P/E, P/B are non_blocking, and the CVM register still lists some delisted tickers (e.g. IGTA3, merged into IGTI).
+  `universe_rank_scores` gained status `no_price` and `market_cap_cents` (table rebuilt by `db._migrate`).
+- UI: Carteira -> Candidatos -> "Ranking do mercado" with a class choice (FIIs / Ações). CLI:
+  `carteira rank --class stock [--no-prices] [--last] [--all] [--detail]` (default class: fii).
+- Real-file check (no prices, Yahoo blocked in the cloud session): 360 companies with statements; 201 pass the
+  filters (excluded: 79 equity, 32 sector, 29 issuer status, 12 old statements, 4 registration, 3 units only).
+  P/E and P/B checked with fake closes only.
+- Not done: held stocks still have P/E and P/B unavailable (`stock_inputs.shares_outstanding` returns None); they
+  could read `universe_company_shares` by CNPJ (point-in-time care needed for the backtest). No liquidity filter
+  (no traded volume in the data).
 
-### Step 3b — stocks
-- ROE, margins, growth, net debt / EBIT, consistency, P/E, P/B with the stock analyst. Needs company statements for
-  the whole universe: `collectors/cvm.parse_statements` currently keeps only held assets; the DFP/ITR zips already
-  contain every company. Same shortlist/price approach as 3a; reuse the `universe_rank_*` tables (asset_class).
-  Filters: active registration, "Fase Operacional", unsupported sectors (banks, insurers) as the analyst says.
+## Next
 
 ### Step 3c — fixed income
 - The public universe is Tesouro Direto (the `treasury` collector already stores every bond).

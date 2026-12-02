@@ -36,7 +36,7 @@ class NeedsConfig:
 
 
 # Sections of the same file read by universe_rank.parse_config (market ranking).
-OTHER_SECTIONS = ("universe_filters", "universe_rank")
+OTHER_SECTIONS = ("universe_filters", "universe_stock_filters", "universe_rank")
 _KEYS = {"diagnosis": ("min_gap_pp", "min_eligible", "max_asset_pct_of_class", "max_group_pct_of_class"),
          "universe": ("fii_type_min_share",)}
 _RANGES = {"min_gap_pp": (0, 100), "min_eligible": (0, 100), "max_asset_pct_of_class": (0.01, 100),

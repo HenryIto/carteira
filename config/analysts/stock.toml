@@ -6,8 +6,9 @@
 #
 # Ratios use trailing 12 months (TTM) built from quarters (DFP + ITR - prior-year ITR).
 # Leverage uses EBIT (CVM 3.05) because CVM files carry no D&A, hence no EBITDA.
-# Valuation (pe, pb) needs the share count, which the loaded CVM files do not have: those inputs
-# stay unavailable and the criteria are non_blocking (they do not lower coverage).
+# Valuation (pe, pb) needs the share count: for your assets it is not loaded yet, so those inputs stay
+# unavailable and the criteria are non_blocking (they do not lower coverage). The market ranking
+# (`carteira rank --class stock`) computes them from the CVM share counts and the last close.
 #
 # Criterion fields: input, direction (higher_is_better | lower_is_better), worst / best (score 0 / 10,
 # linear in between), weight, non_blocking (optional).
@@ -22,6 +23,7 @@ unsupported_sector_keywords = ["banco", "segur", "financ", "previd", "capitaliza
 min_coverage = 0.60          # below this share of total weight with data -> "not rated"
 max_age_days = 150           # latest statement older than this (from its reference date) = stale
 consistency_quarters = 8     # quarters examined for the earnings consistency criterion
+price_max_age_days = 10      # market ranking: a last close older than this leaves P/E and P/B without data
 
 [criteria.default.roe]       # TTM net income / equity at the last statement, in %
 input = "roe"
@@ -65,7 +67,7 @@ best = 100.0
 worst = 50.0
 weight = 2
 
-[criteria.default.pe]        # needs share count (unavailable) -> skipped
+[criteria.default.pe]        # market value / TTM net income (market ranking only for now)
 input = "pe"
 direction = "lower_is_better"
 best = 8.0
@@ -73,7 +75,7 @@ worst = 20.0
 weight = 2
 non_blocking = true
 
-[criteria.default.pb]        # needs share count (unavailable) -> skipped
+[criteria.default.pb]        # market value / equity (market ranking only for now)
 input = "pb"
 direction = "lower_is_better"
 best = 1.0

@@ -1,4 +1,5 @@
-"""Inputs of a universe FII (market ranking) from the CVM monthly report, without management-report PDFs.
+"""Inputs of universe assets (market ranking). FIIs: from the CVM monthly report, without management-report PDFs.
+Stocks: the stock analyst's statement inputs (CVM DFP/ITR) plus P/E and P/B from the market value.
 
 Pure: takes the monthly rows, an optional last close and the CDI observations. Produces the same input names
 the FII analyst uses (pvp, dy_vs_cdi, dividend_trend, leverage); inputs that need PDFs (vacancy, delinquency,
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .. import messages
-from . import derived
+from . import derived, stock_inputs, ttm
 from .inputs import AssetInputs, _is_stale
 from .scoring import InputValue
 
@@ -125,3 +126,103 @@ def build_fii_inputs(monthly: list[dict], price: Close | None, cdi: list[tuple[s
                 price=price_note, dy=messages.format_decimal(dy * 100), cdi=messages.format_decimal(cdi_12m * 100),
                 reference=div_note))
     return out
+
+
+# --- stocks ---------------------------------------------------------------------------
+STOCK_PRICE_INPUTS = frozenset({"pe", "pb"})         # inputs that need a market price
+SHARE_CLASSES = {"Ações Ordinárias": "ordinary", "Ações Preferenciais": "preferred"}
+
+
+@dataclass(frozen=True)
+class MarketCap:
+    cents: int
+    note: str                  # pt-BR: prices x shares per class, with sources
+    estimated: bool            # a class without its own close used another class's price
+
+
+def _shares_source(row) -> str:
+    return messages.RANK_NOTE_SHARES_SOURCE.format(type=row["period_type"], ref=row["reference_date"],
+                                                   file=row["source_file"], rows=row["source_rows"])
+
+
+def market_cap(shares, closes: dict[str, tuple[str, Close]]) -> MarketCap | None:
+    """Market value = sum over share classes of (close of that class) x (shares outstanding, treasury excluded).
+
+    `shares`: universe_company_shares row; `closes`: {ticker: (security, Close)} with fresh closes only
+    (units and other securities are ignored). A class with shares but no close of its own uses the close of the
+    other class (ESTIMATED, said in the note). None without any close or outstanding share.
+    """
+    by_class: dict[str, tuple[str, Close]] = {}
+    for ticker in sorted(closes):
+        security, close = closes[ticker]
+        cls = SHARE_CLASSES.get(security)
+        if cls and cls not in by_class:                # several tickers of one class: the first by ticker
+            by_class[cls] = (ticker, close)
+    if not by_class:
+        return None
+    parts, total, estimated = [], 0, False
+    for cls in ("ordinary", "preferred"):
+        count = shares[cls] - shares[f"{cls}_treasury"]
+        if count <= 0:
+            continue
+        own = by_class.get(cls)
+        ticker, close = own or next(iter(by_class.values()))
+        estimated = estimated or own is None
+        total += close.close_cents * count
+        parts.append(messages.RANK_NOTE_CAP_PART.format(
+            ticker=ticker, price=messages.format_brl(close.close_cents), date=close.date, source=close.source,
+            shares=messages.format_decimal(count, 0), cls=messages.RANK_SHARE_CLASSES[cls],
+            estimated=messages.RANK_NOTE_CAP_ESTIMATED if own is None else ""))
+    if not parts:
+        return None
+    return MarketCap(total, messages.RANK_NOTE_CAP.format(cap=messages.format_brl(total), parts=" + ".join(parts),
+                                                          source=_shares_source(shares)), estimated)
+
+
+def build_stock_inputs(statements: list, shares: list, closes: dict[str, tuple[str, Close]] | None,
+                       settings: dict, today: date) -> tuple[AssetInputs, MarketCap | None]:
+    """Inputs of a universe company (the stock analyst's statement inputs plus P/E and P/B) and its market value.
+
+    `statements`: universe_company_statements rows (any order); `shares`: universe_company_shares rows;
+    `closes`: {ticker: (security, Close)} of its ON/PN tickers, or None when no price was fetched.
+    """
+    rows = sorted(statements, key=lambda r: (r["reference_date"], r["period_type"]))
+    out = stock_inputs.statement_inputs(rows, settings, today, AssetInputs())
+    if not rows or out.stale:
+        return out, None
+    latest_row = rows[-1]
+    latest = date.fromisoformat(latest_row["reference_date"])
+
+    def missing(note: str) -> tuple[AssetInputs, None]:
+        for name in STOCK_PRICE_INPUTS:
+            out.values[name] = InputValue(name, None, note=note)
+        return out, None
+
+    usable = [s for s in shares if s["reference_date"] <= latest_row["reference_date"]]
+    if not usable:
+        return missing(messages.RANK_NOTE_NO_SHARES)
+    share_row = max(usable, key=lambda s: (s["reference_date"], s["period_type"]))
+    if closes is None:
+        return missing(messages.RANK_NOTE_MISSING["pe"])
+    fresh = {t: (sec, c) for t, (sec, c) in closes.items()
+             if (today - date.fromisoformat(c.date)).days <= settings["price_max_age_days"]}
+    for _, close in closes.values():
+        if (today - date.fromisoformat(close.date)).days > settings["price_max_age_days"]:
+            out.stale.append(("price", close.date))
+    cap = market_cap(share_row, fresh)
+    if cap is None:
+        return missing(messages.RANK_NOTE_NO_PRICE)
+
+    src = stock_inputs._source(latest_row)
+    ni = ttm.ttm_at(ttm.index_statements(rows), latest, "net_income_cents")
+    equity = latest_row["equity_cents"]
+    if ni is not None and ni > 0:
+        out.values["pe"] = InputValue("pe", cap.cents / ni, latest.isoformat(), note=messages.RANK_NOTE_PE.format(
+            cap=cap.note, ni=messages.format_brl(int(round(ni))), source=src))
+    else:
+        out.values["pe"] = InputValue("pe", None, note=messages.RANK_NOTE_PE_LOSS.format(
+            ni=messages.UI_NONE if ni is None else messages.format_brl(int(round(ni))), source=src))
+    if equity and equity > 0:
+        out.values["pb"] = InputValue("pb", cap.cents / equity, latest.isoformat(), note=messages.RANK_NOTE_PB.format(
+            cap=cap.note, equity=messages.format_brl(equity), source=src))
+    return out, cap

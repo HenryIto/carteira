@@ -271,5 +271,5 @@ def test_cli_rank_shows_shortlist_numbers_and_sources(universe, monkeypatch, tmp
 
 def test_cli_rank_last_without_runs_and_errors(conn, capsys):
     assert cli.cmd_rank(rank_args(last=True), conn) == 0
-    assert m.RANK_CLI_NONE in capsys.readouterr().out
+    assert m.RANK_CLI_NONE.format(asset_class="fii") in capsys.readouterr().out
     assert cli.cmd_rank(rank_args(no_prices=True), conn) == 1
