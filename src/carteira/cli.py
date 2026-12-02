@@ -12,8 +12,9 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from . import allocation, collectors, db, inbox, messages, report, validation
+from . import allocation, collectors, db, inbox, messages, needs, report, validation
 from .services import candidates, contribution, data_status, identifiers, importing, portfolio
+from .services import needs as needs_service
 from .services import targets as targets_service
 from .ui import context as ui_context
 from .analysis import runner as analysis_runner
@@ -426,6 +427,11 @@ def cmd_explain(args: argparse.Namespace, conn) -> int:
 
 
 def cmd_candidate(args: argparse.Namespace, conn) -> int:
+    if args.action == "needs":
+        return cmd_needs(conn)
+    if not args.ticker:
+        print(messages.ERR_PREFIX.format(message=messages.CANDIDATE_TICKER_REQUIRED))
+        return 1
     if args.action == "remove":
         return _print_outcome(candidates.remove_candidate(conn, args.ticker))
     return _print_outcome(candidates.add_candidate(conn, args.ticker, args.asset_class, args.name, args.sector))
@@ -522,6 +528,34 @@ def _print_plan(plan: "allocation.Plan", cfg: "allocation.AllocConfig", explain:
     print(messages.APORTE_TOTAL.format(
         bought=brl(bought), reserve=brl(sum(ln.amount_cents for ln in reserves)),
         leftover=brl(sum(ln.amount_cents for ln in leftovers)), contribution=brl(plan.contribution_cents)))
+
+
+def cmd_needs(conn, today: date | None = None) -> int:
+    try:
+        report = needs_service.diagnose(conn, today)
+    except (needs.NeedsConfigError, allocation.AllocationError) as exc:
+        print(messages.ERR_PREFIX.format(message=exc))
+        return 1
+    print(messages.NEEDS_TITLE)
+    if report.empty:
+        print(messages.NEEDS_EMPTY)
+        return 0
+    for c in report.classes:
+        print()
+        print(messages.NEEDS_CLASS_HEADER.format(class_name=messages.CLASS_LABELS[c.asset_class],
+                                                 level=messages.NEEDS_LEVELS[c.level]))
+        print(messages.NEEDS_CLASS_SUMMARY.format(
+            current=messages.format_pct(c.current_pct), target=messages.format_pct(c.target_pct),
+            positions=c.position_count, eligible=len(c.eligible)))
+        print(messages.NEEDS_ELIGIBLE_LIST.format(labels=", ".join(c.eligible)) if c.eligible
+              else messages.NEEDS_ELIGIBLE_NONE)
+        for s in c.signals:
+            print(messages.NEEDS_CLI_LINE.format(text=messages.format_need(s.code, s.params)))
+            print(messages.NEEDS_CLI_LOOK.format(text=messages.format_need_look_for(s.code, s.params, c.asset_class)))
+            print(messages.NEEDS_CLI_SOURCE.format(text=report.source(s.code)))
+        if not c.signals:
+            print(messages.NEEDS_CLI_LINE.format(text=messages.NEEDS_NOTHING))
+    return 0
 
 
 def cmd_aporte(args: argparse.Namespace, conn) -> int:
@@ -701,8 +735,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ex.set_defaults(func=cmd_explain)
 
     p_cand = sub.add_parser("candidate", help=messages.CLI_HELP_CANDIDATE)
-    p_cand.add_argument("action", choices=["add", "remove"], help=messages.CLI_HELP_CANDIDATE_ACTION)
-    p_cand.add_argument("ticker", help=messages.CLI_HELP_CANDIDATE_TICKER)
+    p_cand.add_argument("action", choices=["add", "remove", "needs"], help=messages.CLI_HELP_CANDIDATE_ACTION)
+    p_cand.add_argument("ticker", nargs="?", help=messages.CLI_HELP_CANDIDATE_TICKER)
     p_cand.add_argument("--class", dest="asset_class",
                         help=messages.CLI_HELP_CANDIDATE_CLASS.format(allowed=", ".join(db.ASSET_CLASSES)))
     p_cand.add_argument("--name", help=messages.CLI_HELP_CANDIDATE_NAME)
