@@ -1,0 +1,30 @@
+# Contribution allocation (carteira aporte): every parameter lives here.
+# The app only RECOMMENDS how to split a new contribution; it never sells and never places orders.
+# Same data + same file = same output. Edit values here only; the code never hardcodes them.
+#
+# !! VALUES BELOW ARE PLACEHOLDERS chosen by hand; calibrate before trusting them !!
+
+[eligibility]
+min_score = 5.0              # latest analysis score (0-10) must be >= this
+min_coverage = 0.60          # share of total analysis weight with valid data (0-1) must be >= this
+# Alert codes that exclude an asset from the contribution. Valid codes:
+#   dividend_falling, vacancy_rising, delinquency_high, pvp_high, stale_data,
+#   issuer_concentration, maturity_soon, rate_below_benchmark
+blocking_alerts = ["delinquency_high", "issuer_concentration"]
+
+[split]
+score_exponent = 1.0         # weight = score ** exponent. 1 = proportional to score; >1 concentrates on the best; <1 spreads out
+max_pct_per_asset = 15.0     # an asset (existing position + new money) may not exceed this % of the portfolio after the contribution
+max_pct_of_class = 40.0      # ... nor this % of its class after the contribution (not applied to fixed income: its amount is class-level)
+
+[orders]
+min_order_cents = 10000      # stocks/FIIs: an order below this amount (cents; 10000 = R$ 100,00) is dropped and its cash is carried to the next best asset
+
+[fallback]
+# What to do with a class budget when the class has no eligible asset:
+#   "reserve"      = keep the budget as reserve and say so (default; never forces a weak pick)
+#   "redistribute" = move it to the other classes that do have eligible assets, proportionally to their gaps
+mode = "reserve"
+
+[data_guard]
+max_stale_pct = 30.0         # if more than this % of the assets have stale data, the result is prefixed by a warning
