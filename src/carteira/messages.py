@@ -82,8 +82,31 @@ UPDATE_LABELS = {
     "distributions": "Proventos (dividendos, JCP, rendimentos)",
     "treasury": "Tesouro Direto",
     "rates": "Taxas (Selic, CDI, IPCA)",
+    "universe": "Universo de mercado (cadastro CVM de FIIs e empresas)",
     "cvm": "CVM (FIIs e empresas)",
 }
+UNIVERSE_FILLED = "Preenchido a partir do cadastro da CVM (só campos vazios): {items}"
+UNIVERSE_FILLED_ITEM = "{ticker} ({fields})"
+UNIVERSE_SOURCE_FII = ("CVM, informe mensal de FII: {file} ({rows}). Ticker derivado do código ISIN. "
+                       "Composição dos investimentos: informe de {mix}.")
+UNIVERSE_SOURCE_STOCK = "CVM, formulário cadastral (FCA): {file} ({rows}; ticker em {ticker_rows})."
+UNIVERSE_NO_MIX = "sem dados"
+UNIVERSE_TITLE = "Universo de mercado (CVM)"
+UNIVERSE_SUMMARY = ("{fiis} FIIs e {stocks} tickers de ações ({companies} empresas) no cadastro da CVM · "
+                    "informes de FIIs até {fii_ref} · cadastro de empresas de {company_ref} · baixado em {fetched}")
+UNIVERSE_AMBIGUOUS = ("{count} FII(s) ficaram sem ticker porque mais de um fundo informa o mesmo código ISIN; "
+                      "eles não são sugeridos.")
+UNIVERSE_EMPTY = ("O universo de mercado ainda não foi baixado. Rode 'carteira update --only universe' ou use "
+                  "Dados → Atualizar.")
+UNIVERSE_FII_TYPES = {"brick": "Tijolo", "paper": "Papel", "fof": "Fundo de fundos", "hybrid": "Híbrido",
+                      "unknown": "sem dados"}
+UNIVERSE_CLI_LINE = "{ticker:<8} {cls:<6} {name} · {group}{kind}"
+UNIVERSE_CLI_KIND = " · {kind}"
+UNIVERSE_CLI_MORE = "… mostrando os primeiros {limit}. Refine a busca."
+CLI_HELP_UNIVERSE = "lista o universo de mercado (FIIs e ações do cadastro da CVM), com busca"
+CLI_HELP_UNIVERSE_TEXT = "texto a procurar no ticker, nome ou setor"
+CLI_HELP_UNIVERSE_CLASS = "só uma classe: stock ou fii"
+UNIVERSE_FIELD_LABELS = {"cnpj": "CNPJ", "cvm_code": "código CVM", "sector": "setor"}
 UPDATE_OK_LINE = "  {label}: {added} registro(s) novo(s)"
 UPDATE_FAIL_LINE = "  {label}: {added} registro(s) novo(s), com falhas:"
 UPDATE_FAIL_DETAIL = "    - {detail}"
@@ -440,6 +463,10 @@ CANDIDATE_REMOVED = "'{label}' não é mais candidato."
 CANDIDATE_CREATED = "'{label}' cadastrado ({class_name}) e marcado como candidato."
 CANDIDATE_UNKNOWN = ("Ativo '{key}' não encontrado. Para cadastrar um ativo novo informe "
                      "--class (e, se quiser, --name e --sector).")
+CANDIDATE_CREATED_FROM_UNIVERSE = ("{label} cadastrado como candidato ({class_name}: {name}). Classe, nome, CNPJ e "
+                                   "setor vieram da CVM (FIIs: setor = tipo calculado pelo que o fundo tem "
+                                   "investido).")
+CANDIDATE_CLASS_MISMATCH = "{key} está no cadastro da CVM como {found}, não como {given}. Deixe a classe em branco."
 CANDIDATE_REMOVE_UNKNOWN = "Ativo '{key}' não encontrado."
 CANDIDATE_HAS_POSITION = " (ele continua na lista por ter posição)"
 
@@ -927,6 +954,25 @@ UI_CAND_REMOVE = "Remover"
 UI_NEEDS_COL_GROUP = "Grupo"
 UI_NEEDS_COL_SHARE = "% da classe"
 UI_NEEDS_CANDIDATES_TITLE = "Candidatos marcados"
+UI_UNIVERSE_TITLE = "Procurar no mercado"
+UI_UNIVERSE_CAPTION = ("Todos os FIIs negociados em bolsa e as ações de empresas com registro ativo, segundo o cadastro "
+                       "público da CVM. Só cadastro e composição: notas e ranking vêm no próximo passo.")
+UI_UNIVERSE_SEARCH = "Buscar por ticker, nome ou setor"
+UI_UNIVERSE_CLASS = "Classe"
+UI_UNIVERSE_ALL = "Todas"
+UI_UNIVERSE_COL_GROUP = "Setor / segmento (CVM)"
+UI_UNIVERSE_COL_TYPE = "Tipo (FII)"
+UI_UNIVERSE_COL_MIX = "Imóveis · Papel · FIIs"
+UI_UNIVERSE_COL_REF = "Informe"
+UI_UNIVERSE_MIX = "{real_estate} · {receivables} · {fii_shares}"
+UI_UNIVERSE_LIMIT = "Mostrando os primeiros {limit} resultados. Refine a busca."
+UI_UNIVERSE_NONE = "Nenhum ativo do universo corresponde à busca."
+UI_UNIVERSE_ADD_TIP = ("Para usar um destes ativos, digite o ticker em **Adicionar candidato** e deixe a classe em "
+                       "branco: classe, nome, CNPJ e setor são preenchidos pela CVM (nos FIIs, o setor é o tipo).")
+UI_UNIVERSE_TYPE_HELP = ("Tipo calculado pelo que o fundo tem investido (informe mensal da CVM): Tijolo = imóveis, "
+                         "Papel = CRI/LCI/debêntures, Fundo de fundos = cotas de outros FIIs; abaixo do mínimo de "
+                         "config/candidates.toml em todos, Híbrido.")
+UI_UNIVERSE_EMPTY_LINK = "Ir para Dados"
 UI_CAND_KEY_REQUIRED = "informe o ticker ou o nome do ativo"
 UI_CAND_UNKNOWN = "Ativo '{key}' não encontrado. Para cadastrar um ativo novo escolha a classe."
 
@@ -1342,6 +1388,7 @@ UI_CFG_FIELD_LABELS = {
     "min_eligible": "Mínimo de ativos elegíveis por classe",
     "max_asset_pct_of_class": "Máximo de um ativo (% da classe)",
     "max_group_pct_of_class": "Máximo de um setor/emissor/indexador (% da classe)",
+    "fii_type_min_share": "Fração mínima para classificar o FII (0,5 a 1)",
 }
 UI_CFG_NON_BLOCKING_HELP = "Marcado: a falta deste dado não reduz a cobertura."
 UI_CFG_SECTION_LABELS = {
@@ -1357,6 +1404,7 @@ UI_CFG_SECTION_LABELS = {
     "cross_check": "Conferência CVM × relatório",
     "range": "Faixas plausíveis",
     "diagnosis": "Onde faltam candidatos",
+    "universe": "Universo de mercado",
 }
 UI_CFG_FALLBACK_LABELS = {"reserve": "Guardar como reserva", "redistribute": "Redistribuir para outras classes"}
 UI_CFG_NO_FIELDS = "Este arquivo é editado apenas como texto (seção Avançado)."
@@ -1433,8 +1481,8 @@ UI_TUTORIAL_FIRST_STEPS = [  # (page, instruction)
                  "Confira o resultado na aba **Posições**."),
     ("carteira", "Aba **Metas**: digite o percentual de cada classe (ações, FIIs, renda fixa…) até a soma "
                  "dar **100%** e clique em **Salvar metas**."),
-    ("carteira", "Aba **Candidatos**: veja em **Onde faltam candidatos** quais classes precisam de mais opções "
-                 "e adicione ativos que você ainda não tem, mas aceitaria comprar."),
+    ("carteira", "Aba **Candidatos**: veja em **Onde faltam candidatos** quais classes precisam de mais opções, "
+                 "procure ativos em **Procurar no mercado** e adicione os que aceitaria comprar."),
     ("dados", "Aba **CNPJ / código CVM**: preencha os identificadores que faltarem. Sem eles o app não "
               "consegue buscar os dados oficiais do ativo."),
 ]

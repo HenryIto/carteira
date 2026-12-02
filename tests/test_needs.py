@@ -16,6 +16,8 @@ min_gap_pp = 2.0
 min_eligible = 2
 max_asset_pct_of_class = 40.0
 max_group_pct_of_class = 50.0
+[universe]
+fii_type_min_share = 0.6
 """)
 
 
@@ -39,6 +41,7 @@ def test_repo_config_is_valid():
     ("min_gap_pp = 2.0", "", "falta a chave"),
     ("[diagnosis]", "[other]\nx = 1\n[diagnosis]", "desconhecida"),
     ("max_asset_pct_of_class = 40.0", "max_asset_pct_of_class = true", "max_asset_pct_of_class"),
+    ("fii_type_min_share = 0.6", "fii_type_min_share = 0.3", "fii_type_min_share"),
 ])
 def test_config_errors_are_in_portuguese(old, new, fragment):
     with pytest.raises(needs.NeedsConfigError, match=fragment):

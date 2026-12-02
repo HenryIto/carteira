@@ -31,12 +31,14 @@ class NeedsConfig:
     min_eligible: int
     max_asset_pct_of_class: Decimal
     max_group_pct_of_class: Decimal
+    fii_type_min_share: Decimal = Decimal("0.6")
     config_hash: str = ""
 
 
-_KEYS = {"diagnosis": ("min_gap_pp", "min_eligible", "max_asset_pct_of_class", "max_group_pct_of_class")}
+_KEYS = {"diagnosis": ("min_gap_pp", "min_eligible", "max_asset_pct_of_class", "max_group_pct_of_class"),
+         "universe": ("fii_type_min_share",)}
 _RANGES = {"min_gap_pp": (0, 100), "min_eligible": (0, 100), "max_asset_pct_of_class": (0.01, 100),
-           "max_group_pct_of_class": (0.01, 100)}
+           "max_group_pct_of_class": (0.01, 100), "fii_type_min_share": (0.5, 1)}
 
 
 def parse_config(text: str) -> NeedsConfig:
@@ -63,7 +65,7 @@ def parse_config(text: str) -> NeedsConfig:
             values[key] = value
     return NeedsConfig(Decimal(str(values["min_gap_pp"])), values["min_eligible"],
                        Decimal(str(values["max_asset_pct_of_class"])), Decimal(str(values["max_group_pct_of_class"])),
-                       hashlib.sha256(text.encode("utf-8")).hexdigest())
+                       Decimal(str(values["fii_type_min_share"])), hashlib.sha256(text.encode("utf-8")).hexdigest())
 
 
 def load_config(path: Path | None = None) -> NeedsConfig:

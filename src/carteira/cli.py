@@ -15,6 +15,7 @@ from pathlib import Path
 from . import allocation, collectors, db, inbox, messages, needs, report, validation
 from .services import candidates, contribution, data_status, identifiers, importing, portfolio
 from .services import needs as needs_service
+from .services import universe as universe_service
 from .services import targets as targets_service
 from .ui import context as ui_context
 from .analysis import runner as analysis_runner
@@ -558,6 +559,33 @@ def cmd_needs(conn, today: date | None = None) -> int:
     return 0
 
 
+def cmd_universe(args: argparse.Namespace, conn, limit: int = 200) -> int:
+    info = universe_service.summary(conn)
+    print(messages.UNIVERSE_TITLE)
+    if info.empty:
+        print(messages.UNIVERSE_EMPTY)
+        return 0
+    print(messages.UNIVERSE_SUMMARY.format(
+        fiis=info.fii_count, stocks=info.stock_tickers, companies=info.company_count,
+        fii_ref=messages.format_date(info.fii_reference), company_ref=messages.format_date(info.company_reference),
+        fetched=messages.format_date(info.fetched_at)))
+    if info.fii_ambiguous:
+        print(messages.UNIVERSE_AMBIGUOUS.format(count=info.fii_ambiguous))
+    try:
+        items = universe_service.search(conn, args.text or "", args.asset_class, limit=limit)
+    except needs.NeedsConfigError as exc:
+        print(messages.ERR_PREFIX.format(message=exc))
+        return 1
+    print()
+    for i in items:
+        kind = messages.UNIVERSE_CLI_KIND.format(kind=messages.UNIVERSE_FII_TYPES[i.fii_type]) if i.fii_type else ""
+        print(messages.UNIVERSE_CLI_LINE.format(ticker=i.ticker, cls=i.asset_class, name=i.name,
+                                                group=i.group or messages.UI_NONE, kind=kind))
+    if len(items) >= limit:
+        print(messages.UNIVERSE_CLI_MORE.format(limit=limit))
+    return 0
+
+
 def cmd_aporte(args: argparse.Namespace, conn) -> int:
     try:
         computed = contribution.compute(conn, args.value)
@@ -742,6 +770,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_cand.add_argument("--name", help=messages.CLI_HELP_CANDIDATE_NAME)
     p_cand.add_argument("--sector", help=messages.CLI_HELP_CANDIDATE_SECTOR)
     p_cand.set_defaults(func=cmd_candidate)
+
+    p_uni = sub.add_parser("universe", help=messages.CLI_HELP_UNIVERSE)
+    p_uni.add_argument("text", nargs="?", help=messages.CLI_HELP_UNIVERSE_TEXT)
+    p_uni.add_argument("--class", dest="asset_class", choices=["stock", "fii"], help=messages.CLI_HELP_UNIVERSE_CLASS)
+    p_uni.set_defaults(func=cmd_universe)
 
     p_ap = sub.add_parser("aporte", help=messages.CLI_HELP_APORTE)
     p_ap.add_argument("value", help=messages.CLI_HELP_APORTE_VALUE)

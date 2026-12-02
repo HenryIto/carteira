@@ -5,7 +5,7 @@ from decimal import Decimal
 import streamlit as st
 
 from carteira import messages as m
-from carteira.services import candidates, importing, needs, portfolio, targets
+from carteira.services import candidates, importing, needs, portfolio, targets, universe
 from carteira.ui import context, fmt, widgets
 
 st.title(m.UI_PAGE_TITLES["carteira"])
@@ -125,6 +125,47 @@ with context.connection() as conn:
                                         m.UI_COL_NAME: m.format_need_group(g.kind, g.name),
                                         m.UI_COL_VALUE: fmt.brl(g.value_cents),
                                         m.UI_NEEDS_COL_SHARE: fmt.pct(g.pct)} for g in c.groups])
+        st.subheader(m.UI_UNIVERSE_TITLE)
+        st.caption(m.UI_UNIVERSE_CAPTION)
+        info = universe.summary(conn)
+        if info.empty:
+            st.info(m.UNIVERSE_EMPTY, icon=":material/info:")
+            st.page_link("views/dados.py", label=m.UI_UNIVERSE_EMPTY_LINK, icon=":material/arrow_forward:")
+        else:
+            st.caption(m.UNIVERSE_SUMMARY.format(
+                fiis=info.fii_count, stocks=info.stock_tickers, companies=info.company_count,
+                fii_ref=m.format_date(info.fii_reference), company_ref=m.format_date(info.company_reference),
+                fetched=m.format_date(info.fetched_at)))
+            if info.fii_ambiguous:
+                st.caption(m.UNIVERSE_AMBIGUOUS.format(count=info.fii_ambiguous))
+            c1, c2 = st.columns([3, 1])
+            text = c1.text_input(m.UI_UNIVERSE_SEARCH, key="universe_search")
+            cls = c2.selectbox(m.UI_UNIVERSE_CLASS, [None, "stock", "fii"], key="universe_class",
+                               format_func=lambda c: m.UI_UNIVERSE_ALL if c is None else fmt.class_label(c))
+            limit = 200
+            try:
+                items = universe.search(conn, text, cls, limit=limit)
+            except ValueError as exc:                    # invalid config/candidates.toml
+                st.error(str(exc))
+                items = []
+            if not items:
+                st.caption(m.UI_UNIVERSE_NONE)
+            else:
+                widgets.table([{
+                    m.UI_COL_TICKER: i.ticker, m.UI_COL_NAME: i.name, m.UI_COL_CLASS: fmt.class_label(i.asset_class),
+                    m.UI_UNIVERSE_COL_GROUP: i.group or m.UI_NONE,
+                    m.UI_UNIVERSE_COL_TYPE: m.UNIVERSE_FII_TYPES[i.fii_type] if i.fii_type else m.UI_NONE,
+                    m.UI_UNIVERSE_COL_MIX: m.UI_UNIVERSE_MIX.format(
+                        real_estate=fmt.pct(i.mix.real_estate * 100 if i.mix.real_estate is not None else None, 0),
+                        receivables=fmt.pct(i.mix.receivables * 100 if i.mix.receivables is not None else None, 0),
+                        fii_shares=fmt.pct(i.mix.fii_shares * 100 if i.mix.fii_shares is not None else None, 0))
+                    if i.mix else m.UI_NONE,
+                    m.UI_UNIVERSE_COL_REF: m.format_date(i.reference_date)} for i in items])
+                if len(items) >= limit:
+                    st.caption(m.UI_UNIVERSE_LIMIT.format(limit=limit))
+                st.caption(m.UI_UNIVERSE_TYPE_HELP)
+            st.markdown(m.UI_UNIVERSE_ADD_TIP)
+
         st.subheader(m.UI_NEEDS_CANDIDATES_TITLE)
         st.caption(m.UI_CANDIDATES_HELP)
         cands = candidates.list_candidates(conn)
