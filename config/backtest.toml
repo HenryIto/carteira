@@ -10,6 +10,8 @@
 # FII monthly report (Informe Mensal, CVM open data). Legal deadline: 15 days after month end
 # (ICVM 472 art. 39 I, kept by Res. CVM 175 Anexo Normativo III; to confirm in the current text).
 # + delay until the CVM open-data portal publishes it, + late filers.
+# Note: no analyst reads fii_monthly today (FII criteria come from PDF indicators); this lag only
+# applies once one does. FII distributions from this report are outcomes (returns), not inputs.
 fii_monthly_days = 30
 
 # ITR (quarterly statements). Legal deadline: 45 days after quarter end (Res. CVM 80).

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from datetime import date
@@ -13,6 +14,8 @@ from . import allocation, collectors, db, importer, inbox, messages, report, val
 from .analysis import runner as analysis_runner
 from .analysis.config import ConfigError, load_analyst
 from .analysis.registry import ANALYST_ORDER, SPECS
+from .backtest import engine as bt_engine
+from .backtest import report as bt_report
 from .extractors import runner
 
 
@@ -644,6 +647,47 @@ def cmd_historico(args: argparse.Namespace, conn) -> int:
     return 0
 
 
+def cmd_backtest(args: argparse.Namespace, conn) -> int:
+    if args.action == "list":
+        return _backtest_list(conn)
+    try:
+        cs = bt_engine.load_config_set(Path(args.config) if args.config else None)
+        result = bt_engine.run(conn, cs, args.start, args.end)
+    except bt_engine.BacktestError as exc:
+        print(messages.ERR_PREFIX.format(message=exc), file=sys.stderr)
+        return 1
+    run_id = bt_engine.save(conn, cs, result)
+    run = bt_engine.load_run(conn, run_id)
+    path = bt_report.write_report(run)
+    bt_engine.set_report_path(conn, run_id, path)
+    print("\n".join(bt_report.limitations(run) + [""] + bt_report.metrics_sections(run)))
+    print()
+    print(messages.BT_SAVED.format(id=run_id, path=path))
+    return 0
+
+
+def _backtest_list(conn) -> int:
+    rows = bt_engine.list_runs(conn)
+    if not rows:
+        print(messages.BT_LIST_EMPTY)
+        return 0
+
+    def sample(metrics: dict, name: str) -> str:
+        period = metrics["periods"].get(name)
+        if period is None:
+            return messages.BT_NO_PERIOD
+        return messages.BT_SAMPLE_OK if period["sufficient"] else messages.BT_SAMPLE_SMALL
+
+    table = []
+    for r in rows:
+        m = json.loads(r["metrics"])
+        table.append([str(r["id"]), messages.format_date(r["run_at"]), f"{r['start_month']} a {r['end_month']}",
+                      r["config_hash"][:12], sample(m, "calibration"), sample(m, "test"),
+                      r["report_path"] or messages.BT_NA])
+    print("\n".join(_table(messages.BT_LIST_HEADERS, table)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     allowed = ", ".join(db.ASSET_CLASSES)
     parser = argparse.ArgumentParser(prog="carteira", description=messages.CLI_DESCRIPTION)
@@ -724,6 +768,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_his = sub.add_parser("historico", help=messages.CLI_HELP_HISTORICO)
     p_his.add_argument("id", nargs="?", type=int, help=messages.CLI_HELP_HISTORICO_ID)
     p_his.set_defaults(func=cmd_historico)
+    p_bt = sub.add_parser("backtest", help=messages.CLI_HELP_BACKTEST)
+    p_bt.add_argument("action", nargs="?", choices=["list"], help=messages.CLI_HELP_BACKTEST_ACTION)
+    p_bt.add_argument("--config", help=messages.CLI_HELP_BACKTEST_CONFIG)
+    p_bt.add_argument("--start", help=messages.CLI_HELP_BACKTEST_START)
+    p_bt.add_argument("--end", help=messages.CLI_HELP_BACKTEST_END)
+    p_bt.set_defaults(func=cmd_backtest)
     return parser
 
 

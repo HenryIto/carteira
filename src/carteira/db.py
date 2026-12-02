@@ -150,6 +150,30 @@ CREATE TABLE IF NOT EXISTS company_statements (
     PRIMARY KEY (asset_id, reference_date, period_type)
 );
 
+-- Cash distributions per share (dividends, JCP, FII income) from the price provider. Used ONLY for
+-- total returns in the backtest, never for scoring. amount_cents is REAL: provider amounts per share
+-- have sub-cent precision.
+CREATE TABLE IF NOT EXISTS distributions (
+    asset_id INTEGER NOT NULL REFERENCES assets (id),
+    ex_date TEXT NOT NULL,               -- ISO 8601
+    amount_cents REAL NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (asset_id, ex_date, source)
+);
+
+-- Backtest runs: every run is kept. JSON columns hold everything the report needs.
+CREATE TABLE IF NOT EXISTS backtest_runs (
+    id INTEGER PRIMARY KEY,
+    run_at TEXT NOT NULL,
+    start_month TEXT NOT NULL,           -- YYYY-MM
+    end_month TEXT NOT NULL,
+    config_hash TEXT NOT NULL,           -- sha256 over the hashes of every config file used
+    params TEXT NOT NULL,                -- JSON: lags, split, sample minimums, files used (+ hashes)
+    metrics TEXT NOT NULL,               -- JSON: criteria, rank metrics, simulation, sample checks
+    report_path TEXT
+);
+
 -- PDF inbox. A duplicate gets its own row (status 'duplicate') pointing at the file kept in
 -- processed/duplicates/; only non-duplicate rows are unique per hash.
 __DOCUMENTS__;

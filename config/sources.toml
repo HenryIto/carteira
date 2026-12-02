@@ -5,6 +5,13 @@ provider = "yfinance"
 ticker_suffix = ".SA"        # B3 tickers on Yahoo Finance
 start_date = "2016-01-01"    # first fetch only; later runs are incremental
 
+[distributions]
+# Cash distributions per share (dividends, JCP, FII income) from Yahoo Finance (yfinance
+# Ticker.dividends, gross amounts, by ex-date). Used ONLY for total returns in the backtest,
+# never for scores. Uses [prices] ticker_suffix. Every run re-reads the full history.
+provider = "yfinance"
+start_date = "2016-01-01"
+
 [treasury]
 # Tesouro Transparente (CKAN) - public price/rate history of Tesouro Direto bonds.
 # Semicolon-separated, decimal comma, dates DD/MM/YYYY, newest first.
