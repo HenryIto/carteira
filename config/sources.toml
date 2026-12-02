@@ -25,3 +25,14 @@ window_years = 9
 selic = 432   # Selic target rate, % per year
 cdi = 4389    # CDI annualized, % per year
 ipca = 433    # IPCA monthly variation, % per month
+
+[cvm]
+# CVM open data (dados.cvm.gov.br). One zip per year; the current and the previous year are read.
+# FII: inf_mensal_fii_{geral,complemento,ativo_passivo}_YYYY.csv  (key: CNPJ_Fundo_Classe, Data_Referencia, Versao)
+# DFP/ITR: *_cia_aberta_{BPA,BPP,DRE}_{con,ind}_YYYY.csv (key: CNPJ_CIA / CD_CVM, DT_REFER, VERSAO;
+#          amounts in VL_CONTA scaled by ESCALA_MOEDA; ORDEM_EXERC = ULTIMO is the current period)
+# Files are ISO-8859-1, semicolon-separated, decimal point.
+fii_url_template = "https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_{year}.zip"
+dfp_url_template = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_{year}.zip"
+itr_url_template = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/ITR/DADOS/itr_cia_aberta_{year}.zip"
+years_back = 1   # also read this many previous years

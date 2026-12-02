@@ -24,6 +24,7 @@ class CollectorResult:
     name: str
     added: int = 0
     failures: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)  # non-fatal notices
 
 
 def load_sources(path: Path | None = None) -> dict:

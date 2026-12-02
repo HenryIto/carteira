@@ -6,13 +6,14 @@ import sqlite3
 from typing import Callable
 
 from .. import messages
-from . import prices, rates, treasury
+from . import cvm, prices, rates, treasury
 from .common import CollectorResult, load_sources
 
 COLLECTORS: dict[str, Callable[..., CollectorResult]] = {
     "prices": prices.collect,
     "treasury": treasury.collect,
     "rates": rates.collect,
+    "cvm": cvm.collect,
 }
 
 

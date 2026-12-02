@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS assets (
     name TEXT NOT NULL,
     asset_class TEXT NOT NULL
         CHECK (asset_class IN ('stock', 'fii', 'fund', 'fixed_income')),
-    sector TEXT
+    sector TEXT,
+    cnpj TEXT,                           -- 14 digits, no punctuation (FIIs, companies)
+    cvm_code TEXT                        -- CVM registration code, no leading zeros (companies)
 );
 -- Fixed income has no ticker: identify it by name.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_name_no_ticker
@@ -81,6 +83,45 @@ CREATE TABLE IF NOT EXISTS treasury_bonds (
     fetched_at TEXT NOT NULL,
     PRIMARY KEY (bond_name, maturity_date, date)
 );
+
+-- CVM open data. Money in integer cents. source_file is the cached zip name and
+-- source_rows lists "<member>#<line>" of each CSV row the numbers came from.
+CREATE TABLE IF NOT EXISTS fii_monthly (
+    asset_id INTEGER NOT NULL REFERENCES assets (id),
+    reference_date TEXT NOT NULL,
+    net_worth_cents INTEGER,
+    shares_outstanding REAL,
+    dividend_yield_month REAL,           -- fraction of net worth/share, as reported (0.0043 = 0.43%)
+    dividend_per_share_cents INTEGER,    -- DERIVED: dividend_yield_month * net worth per share
+    total_assets_cents INTEGER,
+    liabilities_cents INTEGER,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL,
+    PRIMARY KEY (asset_id, reference_date)
+);
+
+-- DFP (annual) / ITR (quarterly). Income lines are accumulated from period_start
+-- (fiscal-year start) to reference_date; balance lines are at reference_date.
+-- NULL means the line is absent in that company's statements (e.g. debt at banks).
+CREATE TABLE IF NOT EXISTS company_statements (
+    asset_id INTEGER NOT NULL REFERENCES assets (id),
+    reference_date TEXT NOT NULL,
+    period_type TEXT NOT NULL CHECK (period_type IN ('DFP', 'ITR')),
+    period_start TEXT,
+    revenue_cents INTEGER,
+    net_income_cents INTEGER,
+    ebit_cents INTEGER,                  -- EBITDA is not published by CVM; EBIT (3.05) is
+    equity_cents INTEGER,
+    gross_debt_cents INTEGER,            -- loans and financing, current + non-current
+    cash_cents INTEGER,                  -- cash and equivalents + financial investments
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_rows TEXT NOT NULL,
+    PRIMARY KEY (asset_id, reference_date, period_type)
+);
 """
 
 
@@ -110,7 +151,59 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after the first release, keeping existing data."""
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(assets)")}
+    for column in ("cnpj", "cvm_code"):
+        if column not in have:
+            conn.execute(f"ALTER TABLE assets ADD COLUMN {column} TEXT")
+    conn.commit()
+
+
+def normalize_cnpj(text: str) -> str:
+    """Digits only; must have 14 digits (raises ValueError otherwise)."""
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if len(digits) != 14:
+        raise ValueError(text)
+    return digits
+
+
+def normalize_cvm_code(text: str) -> str:
+    """Digits without leading zeros (CVM files zero-pad to 6)."""
+    digits = text.strip()
+    if not digits.isdigit() or int(digits) == 0:
+        raise ValueError(text)
+    return str(int(digits))
+
+
+def set_asset_ids(conn: sqlite3.Connection, ticker: str, cnpj: str | None,
+                  cvm_code: str | None) -> None:
+    """Set identifiers of an existing asset; only the given ones change."""
+    row = conn.execute("SELECT id FROM assets WHERE ticker = ?", (ticker,)).fetchone()
+    if row is None:
+        raise LookupError(ticker)
+    with conn:
+        if cnpj is not None:
+            conn.execute("UPDATE assets SET cnpj = ? WHERE id = ?", (normalize_cnpj(cnpj), row["id"]))
+        if cvm_code is not None:
+            conn.execute("UPDATE assets SET cvm_code = ? WHERE id = ?",
+                         (normalize_cvm_code(cvm_code), row["id"]))
+
+
+DEFAULT_STALE_PRICE_DAYS = 7
+DEFAULT_STALE_CVM_DAYS = 120
+
+
+def get_stale_thresholds(config_file: Path | None = None) -> tuple[int, int]:
+    """(price_days, cvm_days) from config/carteira.json, with defaults."""
+    config_file = CONFIG_FILE if config_file is None else config_file
+    cfg = json.loads(config_file.read_text(encoding="utf-8")) if config_file.exists() else {}
+    return (int(cfg.get("stale_price_days", DEFAULT_STALE_PRICE_DAYS)),
+            int(cfg.get("stale_cvm_days", DEFAULT_STALE_CVM_DAYS)))
 
 
 # --- assets / positions -----------------------------------------------------

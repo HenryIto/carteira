@@ -71,7 +71,7 @@ CLI_HELP_SHOW = "mostra posições por classe, com percentual atual e meta"
 CLI_HELP_SET_TARGET = "define o percentual-alvo de uma classe de ativo"
 CLI_HELP_CLASS = "classe de ativo ({allowed})"
 CLI_HELP_PCT = "percentual-alvo (0 a 100)"
-CLI_HELP_UPDATE = "atualiza preços, Tesouro Direto e taxas (Selic, CDI, IPCA)"
+CLI_HELP_UPDATE = "atualiza preços, Tesouro Direto, taxas (Selic, CDI, IPCA) e dados da CVM"
 CLI_HELP_ONLY = "executa apenas um coletor ({allowed})"
 ERR_PREFIX = "Erro: {message}"
 
@@ -81,17 +81,42 @@ UPDATE_LABELS = {
     "prices": "Preços",
     "treasury": "Tesouro Direto",
     "rates": "Taxas (Selic, CDI, IPCA)",
+    "cvm": "CVM (FIIs e empresas)",
 }
 UPDATE_OK_LINE = "  {label}: {added} registro(s) novo(s)"
 UPDATE_FAIL_LINE = "  {label}: {added} registro(s) novo(s), com falhas:"
 UPDATE_FAIL_DETAIL = "    - {detail}"
 UPDATE_SUMMARY_OK = "Tudo atualizado."
 UPDATE_SUMMARY_FAIL = "Concluído com {count} falha(s). Os demais coletores foram executados."
+UPDATE_WARN_LINE = "    ! {detail}"
 UPDATE_NETWORK_ERROR = "falha de rede ({detail})"
 UPDATE_BAD_PAYLOAD = "resposta inesperada da fonte ({detail})"
 UPDATE_MISSING_COLUMNS = "colunas ausentes no arquivo da fonte: {columns}"
 UPDATE_NO_PRICE_DATA = "nenhum preço retornado (ticker inexistente ou sem negociação)"
 UPDATE_UNEXPECTED_ERROR = "erro inesperado ({detail})"
+
+# --- CVM / set-id / status --------------------------------------------------
+CVM_WARN_MISSING_ID = "{ticker}: sem CNPJ/código CVM; use 'set-id' (dados da CVM não coletados)"
+CVM_WARN_NO_DATA = "{ticker}: nenhum dado encontrado na CVM para o identificador cadastrado"
+CLI_HELP_SET_ID = "define o CNPJ e/ou o código CVM de um ativo"
+CLI_HELP_TICKER = "ticker do ativo"
+CLI_HELP_CNPJ = "CNPJ (com ou sem pontuação)"
+CLI_HELP_CVM_CODE = "código CVM da companhia aberta"
+CLI_HELP_STATUS = "mostra a data dos últimos dados de preço e CVM de cada ativo"
+SET_ID_DONE = "Identificadores de {ticker} atualizados."
+SET_ID_NOTHING = "Informe --cnpj e/ou --cvm-code."
+ERR_UNKNOWN_TICKER = "ativo '{ticker}' não encontrado"
+ERR_INVALID_CNPJ = "CNPJ inválido: '{value}' (são 14 dígitos)"
+ERR_INVALID_CVM_CODE = "código CVM inválido: '{value}'"
+STATUS_TITLE = "Situação dos dados (limites: preço {price_days} dias, CVM {cvm_days} dias)"
+STATUS_EMPTY = "Nenhum ativo cadastrado."
+HDR_LAST_PRICE = "Último preço"
+HDR_LAST_CVM = "Último relatório CVM"
+STATUS_NO_DATA = "sem dados"
+STATUS_NOT_APPLICABLE = "—"
+STATUS_STALE = "desatualizado"
+STATUS_SUMMARY_STALE = "{count} ativo(s) com dados desatualizados. Rode 'update'."
+STATUS_SUMMARY_OK = "Dados em dia."
 
 
 # --- Formatting helpers -----------------------------------------------------

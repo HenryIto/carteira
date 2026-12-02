@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -121,10 +122,74 @@ def cmd_update(args: argparse.Namespace, conn) -> int:
                 print(messages.UPDATE_FAIL_DETAIL.format(detail=detail))
         else:
             print(messages.UPDATE_OK_LINE.format(label=label, added=result.added))
+        for detail in result.warnings:
+            print(messages.UPDATE_WARN_LINE.format(detail=detail))
         failures += len(result.failures)
     print(messages.UPDATE_SUMMARY_FAIL.format(count=failures) if failures
           else messages.UPDATE_SUMMARY_OK)
     return 1 if failures else 0
+
+
+def cmd_set_id(args: argparse.Namespace, conn) -> int:
+    if args.cnpj is None and args.cvm_code is None:
+        print(messages.ERR_PREFIX.format(message=messages.SET_ID_NOTHING))
+        return 1
+    try:
+        if args.cnpj is not None:
+            db.normalize_cnpj(args.cnpj)
+    except ValueError:
+        print(messages.ERR_PREFIX.format(message=messages.ERR_INVALID_CNPJ.format(value=args.cnpj)))
+        return 1
+    try:
+        if args.cvm_code is not None:
+            db.normalize_cvm_code(args.cvm_code)
+    except ValueError:
+        print(messages.ERR_PREFIX.format(message=messages.ERR_INVALID_CVM_CODE.format(value=args.cvm_code)))
+        return 1
+    try:
+        db.set_asset_ids(conn, args.ticker, args.cnpj, args.cvm_code)
+    except LookupError:
+        print(messages.ERR_PREFIX.format(message=messages.ERR_UNKNOWN_TICKER.format(ticker=args.ticker)))
+        return 1
+    print(messages.SET_ID_DONE.format(ticker=args.ticker))
+    return 0
+
+
+def status_rows(conn, today: date, price_days: int, cvm_days: int) -> list[list[str]]:
+    """One row per asset: ticker, last price, last CVM report, flags."""
+    def cell(day: str | None, limit: int, applicable: bool) -> tuple[str, bool]:
+        if not applicable:
+            return messages.STATUS_NOT_APPLICABLE, False
+        if day is None:
+            return messages.STATUS_NO_DATA, True
+        return day, (today - date.fromisoformat(day)).days > limit
+
+    out = []
+    for a in conn.execute(
+        "SELECT a.id, COALESCE(a.ticker, a.name) AS label, a.asset_class, "
+        "(SELECT MAX(date) FROM prices WHERE asset_id = a.id) AS last_price, "
+        "NULLIF(MAX(COALESCE((SELECT MAX(reference_date) FROM fii_monthly WHERE asset_id = a.id), ''), "
+        "    COALESCE((SELECT MAX(reference_date) FROM company_statements WHERE asset_id = a.id), '')), '') "
+        "AS last_cvm "
+        "FROM assets a ORDER BY a.asset_class, label"):
+        price, price_stale = cell(a["last_price"], price_days, a["asset_class"] != "fixed_income")
+        cvm, cvm_stale = cell(a["last_cvm"], cvm_days, a["asset_class"] in ("stock", "fii"))
+        out.append([a["label"], price, cvm,
+                    messages.STATUS_STALE if price_stale or cvm_stale else ""])
+    return out
+
+
+def cmd_status(args: argparse.Namespace, conn, today: date | None = None) -> int:
+    rows = status_rows(conn, today or date.today(), *db.get_stale_thresholds())
+    if not rows:
+        print(messages.STATUS_EMPTY)
+        return 0
+    price_days, cvm_days = db.get_stale_thresholds()
+    print(messages.STATUS_TITLE.format(price_days=price_days, cvm_days=cvm_days))
+    print("\n".join(_table([messages.HDR_TICKER, messages.HDR_LAST_PRICE, messages.HDR_LAST_CVM, ""], rows)))
+    stale = sum(1 for r in rows if r[3])
+    print(messages.STATUS_SUMMARY_STALE.format(count=stale) if stale else messages.STATUS_SUMMARY_OK)
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -149,6 +214,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_target.add_argument("asset_class", help=messages.CLI_HELP_CLASS.format(allowed=allowed))
     p_target.add_argument("pct", help=messages.CLI_HELP_PCT)
     p_target.set_defaults(func=cmd_set_target)
+
+    p_id = sub.add_parser("set-id", help=messages.CLI_HELP_SET_ID)
+    p_id.add_argument("ticker", help=messages.CLI_HELP_TICKER)
+    p_id.add_argument("--cnpj", help=messages.CLI_HELP_CNPJ)
+    p_id.add_argument("--cvm-code", help=messages.CLI_HELP_CVM_CODE)
+    p_id.set_defaults(func=cmd_set_id)
+
+    p_status = sub.add_parser("status", help=messages.CLI_HELP_STATUS)
+    p_status.set_defaults(func=cmd_status)
     return parser
 
 
