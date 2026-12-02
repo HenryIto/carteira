@@ -1,0 +1,8 @@
+ticker,name,asset_class,sector,quantity,avg_price,as_of_date,issuer,index_type,rate,maturity_date,invested_amount
+AAAA3,Empresa Exemplo Alfa,stock,Energia,100,32.50,2026-11-30,,,,,
+BBBB4,Empresa Exemplo Beta,stock,Bancos,50,18.75,2026-11-30,,,,,
+FIIX11,Fundo Imobiliario Exemplo X,fii,Logistica,40,95.20,2026-11-30,,,,,
+FIIY11,Fundo Imobiliario Exemplo Y,fii,Papel,60,9.80,2026-11-30,,,,,
+FNDO01,Fundo Multimercado Exemplo,fund,Multimercado,25.5,120.00,2026-11-30,,,,,
+,CDB Banco Exemplo 2029,fixed_income,,,,2026-11-30,Banco Exemplo,CDI,110,2029-06-15,5000.00
+,Tesouro IPCA+ 2035 (exemplo),fixed_income,,,,2026-11-30,Tesouro Nacional,IPCA,6.2,2035-05-15,3000.00

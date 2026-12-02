@@ -1,0 +1,97 @@
+"""All user-facing text (pt-BR) in one place. Edit strings here only."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+# --- Asset class labels -----------------------------------------------------
+CLASS_LABELS = {
+    "stock": "Ações",
+    "fii": "FIIs",
+    "fund": "Fundos",
+    "fixed_income": "Renda Fixa",
+}
+
+# --- Table headers ----------------------------------------------------------
+HDR_TICKER = "Ticker"
+HDR_NAME = "Nome"
+HDR_QUANTITY = "Qtde"
+HDR_AVG_PRICE = "Preço médio"
+HDR_VALUE = "Valor"
+HDR_ISSUER = "Emissor"
+HDR_RATE = "Taxa"
+HDR_MATURITY = "Vencimento"
+HDR_INVESTED = "Valor aplicado"
+
+# --- show -------------------------------------------------------------------
+SHOW_TITLE = "Carteira (valores a preço de custo)"
+SHOW_CLASS_LINE = "{label}: {value} | atual {current}% | meta {target}%"
+SHOW_NO_POSITIONS = "  (sem posições)"
+SHOW_TOTAL = "Total: {total}"
+SHOW_EMPTY = "Nenhuma posição cadastrada. Use o comando 'import' para carregar um CSV."
+SHOW_TARGET_NOT_SET = "—"
+SHOW_TARGETS_SUM_WARNING = (
+    "Atenção: as metas somam {total}%, e não 100%. Ajuste com 'set-target'."
+)
+
+# --- import -----------------------------------------------------------------
+IMPORT_DONE = "{count} linha(s) importada(s) de {path}."
+IMPORT_ERRORS_HEADER = "{count} linha(s) inválida(s) ignorada(s):"
+IMPORT_ERROR_LINE = "  linha {line}: {message}"
+IMPORT_FILE_NOT_FOUND = "Arquivo não encontrado: {path}"
+IMPORT_MISSING_COLUMNS = "Colunas obrigatórias ausentes no cabeçalho: {columns}"
+IMPORT_EMPTY_FILE = "O arquivo está vazio ou sem cabeçalho."
+
+# --- row validation errors --------------------------------------------------
+ERR_INVALID_CLASS = "classe de ativo inválida '{value}' (use: {allowed})"
+ERR_MISSING_FIELD = "campo obrigatório ausente: {field}"
+ERR_INVALID_NUMBER = "valor numérico inválido em {field}: '{value}'"
+ERR_NOT_POSITIVE = "{field} deve ser maior que zero"
+ERR_NEGATIVE = "{field} não pode ser negativo"
+ERR_INVALID_DATE = "data inválida em {field}: '{value}' (use AAAA-MM-DD)"
+ERR_INVALID_INDEX = "indexador inválido '{value}' (use: {allowed})"
+ERR_CLASS_CONFLICT = "o ativo '{key}' já está cadastrado com outra classe"
+ERR_UNEXPECTED_COLUMNS = "número de colunas diferente do cabeçalho"
+
+# --- targets ----------------------------------------------------------------
+TARGET_SET = "Meta de {label} definida em {pct}%."
+ERR_INVALID_PCT = "percentual inválido: '{value}'"
+ERR_PCT_RANGE = "o percentual deve estar entre 0 e 100"
+ERR_PCT_PRECISION = "use no máximo 2 casas decimais no percentual"
+ERR_TARGETS_SUM_EXCEEDS = "as metas somariam {total}%, acima de 100%"
+ERR_TARGETS_SUM_NOT_100 = "as metas devem somar 100% (soma atual: {total}%)"
+ERR_UNKNOWN_CLASS_CLI = "classe desconhecida '{value}' (use: {allowed})"
+
+# --- CLI --------------------------------------------------------------------
+CLI_DESCRIPTION = "carteira — carteira de investimentos local"
+CLI_HELP_DB = "caminho do banco SQLite (padrão: definido em config/carteira.json)"
+CLI_HELP_IMPORT = "importa posições de um arquivo CSV"
+CLI_HELP_IMPORT_FILE = "arquivo CSV a importar"
+CLI_HELP_SHOW = "mostra posições por classe, com percentual atual e meta"
+CLI_HELP_SET_TARGET = "define o percentual-alvo de uma classe de ativo"
+CLI_HELP_CLASS = "classe de ativo ({allowed})"
+CLI_HELP_PCT = "percentual-alvo (0 a 100)"
+ERR_PREFIX = "Erro: {message}"
+
+
+# --- Formatting helpers -----------------------------------------------------
+def format_brl(cents: int) -> str:
+    """Format integer cents as 'R$ 1.234,56'."""
+    sign = "-" if cents < 0 else ""
+    reais, rest = divmod(abs(cents), 100)
+    return f"{sign}R$ {reais:,}".replace(",", ".") + f",{rest:02d}"
+
+
+def format_decimal(value: Decimal | float | int, places: int = 2) -> str:
+    """Format a number with a decimal comma and thousands dots."""
+    text = f"{Decimal(str(value)):,.{places}f}"
+    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def format_quantity(value: float) -> str:
+    """Quantities show up to 6 decimals, without trailing zeros."""
+    text = f"{Decimal(str(value)):f}"
+    whole, _, frac = text.partition(".")
+    whole = f"{int(whole):,}".replace(",", ".")
+    frac = frac.rstrip("0")
+    return f"{whole},{frac}" if frac else whole

@@ -1,0 +1,209 @@
+"""SQLite storage. Money is integer cents; dates are ISO 8601 text."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from . import messages
+
+ASSET_CLASSES = ("stock", "fii", "fund", "fixed_income")
+INDEX_TYPES = ("CDI", "IPCA", "PRE", "SELIC")
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_FILE = PROJECT_ROOT / "config" / "carteira.json"
+DEFAULT_DB_PATH = "data/carteira.db"
+
+# target_pct is stored in hundredths of a percent (2550 == 25.50%) to avoid floats.
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS assets (
+    id INTEGER PRIMARY KEY,
+    ticker TEXT UNIQUE,
+    name TEXT NOT NULL,
+    asset_class TEXT NOT NULL
+        CHECK (asset_class IN ('stock', 'fii', 'fund', 'fixed_income')),
+    sector TEXT
+);
+-- Fixed income has no ticker: identify it by name.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_name_no_ticker
+    ON assets (name) WHERE ticker IS NULL;
+
+CREATE TABLE IF NOT EXISTS positions (
+    id INTEGER PRIMARY KEY,
+    asset_id INTEGER NOT NULL REFERENCES assets (id),
+    quantity REAL NOT NULL,
+    avg_price INTEGER NOT NULL,          -- cents
+    as_of_date TEXT NOT NULL,            -- ISO 8601
+    issuer TEXT,
+    index_type TEXT,
+    rate REAL,                           -- percent (e.g. 110 for 110% CDI)
+    maturity_date TEXT,                  -- ISO 8601
+    invested_amount INTEGER,             -- cents
+    UNIQUE (asset_id, as_of_date)
+);
+
+CREATE TABLE IF NOT EXISTS target_allocation (
+    asset_class TEXT PRIMARY KEY
+        CHECK (asset_class IN ('stock', 'fii', 'fund', 'fixed_income')),
+    target_pct INTEGER NOT NULL CHECK (target_pct BETWEEN 0 AND 10000)
+);
+"""
+
+
+class TargetError(ValueError):
+    """Invalid target allocation (message is pt-BR)."""
+
+
+class AssetConflictError(ValueError):
+    """Asset already exists with a different class (message is pt-BR)."""
+
+
+def get_db_path(config_file: Path | None = None) -> Path:
+    """DB path from config/carteira.json ('db_path'), default data/carteira.db."""
+    config_file = CONFIG_FILE if config_file is None else config_file
+    value = DEFAULT_DB_PATH
+    if config_file.exists():
+        value = json.loads(config_file.read_text(encoding="utf-8")).get("db_path", value)
+    path = Path(value)
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open the DB, creating the file, folder and schema on first run."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(SCHEMA)
+    return conn
+
+
+# --- assets / positions -----------------------------------------------------
+def upsert_asset(
+    conn: sqlite3.Connection,
+    ticker: str | None,
+    name: str,
+    asset_class: str,
+    sector: str | None,
+) -> int:
+    """Insert or update an asset (key: ticker, or name when no ticker)."""
+    if ticker:
+        row = conn.execute("SELECT id, asset_class FROM assets WHERE ticker = ?", (ticker,)).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT id, asset_class FROM assets WHERE ticker IS NULL AND name = ?", (name,)
+        ).fetchone()
+    if row is None:
+        cur = conn.execute(
+            "INSERT INTO assets (ticker, name, asset_class, sector) VALUES (?, ?, ?, ?)",
+            (ticker, name, asset_class, sector),
+        )
+        return cur.lastrowid
+    if row["asset_class"] != asset_class:
+        raise AssetConflictError(messages.ERR_CLASS_CONFLICT.format(key=ticker or name))
+    conn.execute("UPDATE assets SET name = ?, sector = ? WHERE id = ?", (name, sector, row["id"]))
+    return row["id"]
+
+
+def upsert_position(
+    conn: sqlite3.Connection,
+    asset_id: int,
+    quantity: float,
+    avg_price: int,
+    as_of_date: str,
+    issuer: str | None = None,
+    index_type: str | None = None,
+    rate: float | None = None,
+    maturity_date: str | None = None,
+    invested_amount: int | None = None,
+) -> None:
+    """One position per (asset, as_of_date); re-importing replaces it."""
+    conn.execute(
+        """
+        INSERT INTO positions (asset_id, quantity, avg_price, as_of_date, issuer,
+                               index_type, rate, maturity_date, invested_amount)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (asset_id, as_of_date) DO UPDATE SET
+            quantity = excluded.quantity, avg_price = excluded.avg_price,
+            issuer = excluded.issuer, index_type = excluded.index_type,
+            rate = excluded.rate, maturity_date = excluded.maturity_date,
+            invested_amount = excluded.invested_amount
+        """,
+        (asset_id, quantity, avg_price, as_of_date, issuer, index_type, rate,
+         maturity_date, invested_amount),
+    )
+
+
+def position_value_cents(row: sqlite3.Row) -> int:
+    """Cost-basis value: invested_amount for fixed income, else quantity * avg_price."""
+    if row["invested_amount"] is not None:
+        return row["invested_amount"]
+    value = Decimal(repr(row["quantity"])) * row["avg_price"]
+    return int(value.to_integral_value())
+
+
+def latest_positions(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Latest position (by as_of_date) of each asset, joined with asset data."""
+    return conn.execute(
+        """
+        SELECT a.ticker, a.name, a.asset_class, a.sector, p.*
+        FROM positions p
+        JOIN assets a ON a.id = p.asset_id
+        WHERE p.as_of_date = (SELECT MAX(as_of_date) FROM positions WHERE asset_id = p.asset_id)
+        ORDER BY a.asset_class, COALESCE(a.ticker, a.name)
+        """
+    ).fetchall()
+
+
+# --- target allocation ------------------------------------------------------
+def parse_pct(text: str) -> int:
+    """Parse '25', '25.5' or '25,5' into hundredths of a percent (0..10000)."""
+    try:
+        value = Decimal(str(text).strip().replace(",", "."))
+    except InvalidOperation:
+        raise TargetError(messages.ERR_INVALID_PCT.format(value=text)) from None
+    if not value.is_finite():
+        raise TargetError(messages.ERR_INVALID_PCT.format(value=text))
+    if not Decimal(0) <= value <= Decimal(100):
+        raise TargetError(messages.ERR_PCT_RANGE)
+    hundredths = value * 100
+    if hundredths != hundredths.to_integral_value():
+        raise TargetError(messages.ERR_PCT_PRECISION)
+    return int(hundredths)
+
+
+def get_targets(conn: sqlite3.Connection) -> dict[str, int]:
+    """Targets in hundredths of a percent, by asset class."""
+    rows = conn.execute("SELECT asset_class, target_pct FROM target_allocation").fetchall()
+    return {r["asset_class"]: r["target_pct"] for r in rows}
+
+
+def set_target(conn: sqlite3.Connection, asset_class: str, pct_hundredths: int) -> None:
+    """Set one class target; the sum of all targets may not exceed 100%."""
+    targets = get_targets(conn)
+    targets[asset_class] = pct_hundredths
+    total = sum(targets.values())
+    if total > 10000:
+        raise TargetError(messages.ERR_TARGETS_SUM_EXCEEDS.format(total=messages.format_decimal(Decimal(total) / 100)))
+    with conn:
+        conn.execute(
+            "INSERT INTO target_allocation (asset_class, target_pct) VALUES (?, ?) "
+            "ON CONFLICT (asset_class) DO UPDATE SET target_pct = excluded.target_pct",
+            (asset_class, pct_hundredths),
+        )
+
+
+def set_targets(conn: sqlite3.Connection, targets: dict[str, int]) -> None:
+    """Replace all targets at once; they must sum to exactly 100%."""
+    total = sum(targets.values())
+    if total != 10000:
+        raise TargetError(messages.ERR_TARGETS_SUM_NOT_100.format(total=messages.format_decimal(Decimal(total) / 100)))
+    with conn:
+        conn.execute("DELETE FROM target_allocation")
+        conn.executemany(
+            "INSERT INTO target_allocation (asset_class, target_pct) VALUES (?, ?)",
+            list(targets.items()),
+        )
