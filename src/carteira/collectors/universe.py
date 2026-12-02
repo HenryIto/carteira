@@ -1,7 +1,8 @@
 """Market universe (CVM open data): every FII and listed company, for the candidate search.
 
 FIIs: INF_MENSAL (geral = identity, complemento = size/yield/holders, ativo_passivo = what the fund owns).
-Companies: FCA (geral = identity/sector/status, valor_mobiliario = exchange tickers).
+Companies: FCA (geral = identity/sector/status, valor_mobiliario = exchange tickers); DFP/ITR statements and
+share counts (composicao_capital) of the companies with an exchange ticker.
 Nothing here touches `assets`, except filling EMPTY identifiers (CNPJ, CVM code, stock sector) of assets
 whose ticker is found in the universe.
 """
@@ -18,12 +19,14 @@ from typing import Callable
 
 from .. import db, messages
 from .common import CollectorError, CollectorResult, now_iso
-from .cvm import RAW_DIR, _cents, _check_columns, _digits, _member, _read_csv, download_if_changed
+from .cvm import (RAW_DIR, _cents, _check_columns, _digits, _member, _read_csv, download_if_changed,
+                  parse_share_counts, parse_statement_lines)
 
 SOURCE = "cvm-dados-abertos"
 ISIN_FII_RE = re.compile(r"^BR([A-Z]{4})CTF\d{3}$")
 STOCK_SECURITIES = ("Ações Ordinárias", "Ações Preferenciais", "Units")
-TABLES = ("universe_fii", "universe_fii_monthly", "universe_company", "universe_ticker")
+TABLES = ("universe_fii", "universe_fii_monthly", "universe_company", "universe_ticker", "universe_company_statements",
+          "universe_company_shares")
 
 # ativo_passivo columns (all part of Total_Investido) -> bucket
 REAL_ESTATE = ("Direitos_Bens_Imoveis", "Acoes_Sociedades_Atividades_FII", "Cotas_Sociedades_Atividades_FII")
@@ -203,14 +206,21 @@ def _replace(conn: sqlite3.Connection, table: str, rows: list[dict]) -> None:
                          rows)
 
 
-def _upsert_monthly(conn: sqlite3.Connection, rows: list[dict]) -> None:
+def _upsert(conn: sqlite3.Connection, table: str, rows: list[dict], keys: tuple[str, ...]) -> None:
     if not rows:
         return
     cols = list(rows[0])
-    sets = ", ".join(f"{c} = excluded.{c}" for c in cols if c not in ("cnpj", "reference_date"))
+    sets = ", ".join(f"{c} = excluded.{c}" for c in cols if c not in keys)
     conn.executemany(
-        f"INSERT INTO universe_fii_monthly ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)}) "
-        f"ON CONFLICT (cnpj, reference_date) DO UPDATE SET {sets}", rows)
+        f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)}) "
+        f"ON CONFLICT ({', '.join(keys)}) DO UPDATE SET {sets}", rows)
+
+
+def parse_company_files(zip_path: Path, wanted: set[str]) -> tuple[list[dict], list[dict]]:
+    """(statements, share counts) of the companies whose CNPJ digits are in `wanted`."""
+    statements = parse_statement_lines(zip_path, lambda cnpj, _code: cnpj if cnpj in wanted else None)
+    shares = parse_share_counts(zip_path, wanted.__contains__)
+    return [{"cnpj": r.pop("key"), **r} for r in statements], shares
 
 
 def _count(conn: sqlite3.Connection) -> int:
@@ -260,7 +270,7 @@ def collect(conn: sqlite3.Connection, sources: dict,
     before = _count(conn)
     fetched_at = now_iso()
 
-    def fetch(template: str, parser):
+    def fetch(template: str, parser, years=years):
         out, complete = [], True
         for year in years:
             url = template.format(year=year)
@@ -308,10 +318,23 @@ def collect(conn: sqlite3.Connection, sources: dict,
             if cnpj not in tickers or ref >= tickers[cnpj][0]:
                 tickers[cnpj] = (ref, rows, file)
 
+    # statements and share counts of companies with an exchange ticker (DFP = annual, ITR = quarterly)
+    listed_companies = {row["cnpj"] for _, rows, _ in tickers.values() for row in rows}
+    statement_years = sorted(today.year - i for i in range(cfg.get("statements_years_back", 2) + 1))
+    statements, shares = [], []
+    if listed_companies:
+        for period_type, key in (("DFP", "dfp_url_template"), ("ITR", "itr_url_template")):
+            parts, _ = fetch(cvm_cfg[key], lambda p: parse_company_files(p, listed_companies), statement_years)
+            for file, (stmt_rows, share_rows) in parts:
+                statements += [{**stamp(r, file), "period_type": period_type} for r in stmt_rows]
+                shares += [{**stamp(r, file), "period_type": period_type} for r in share_rows]
+
     with conn:
+        _upsert(conn, "universe_company_statements", statements, ("cnpj", "reference_date", "period_type"))
+        _upsert(conn, "universe_company_shares", shares, ("cnpj", "reference_date", "period_type"))
         if fii_parts and fii_ok:                # never wipe the stored universe after a partial download
             _replace(conn, "universe_fii", [stamp(row, file) for row, file in funds.values()])
-        _upsert_monthly(conn, monthly)
+        _upsert(conn, "universe_fii_monthly", monthly, ("cnpj", "reference_date"))
         if fca_parts and fca_ok:
             _replace(conn, "universe_company", [stamp(row, file) for row, file in companies.values()])
             seen: dict[str, dict] = {}

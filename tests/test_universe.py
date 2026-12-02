@@ -90,11 +90,41 @@ def make_zip(path, prefix, year, members):
             zf.writestr(f"{prefix}_{part}_{year}.csv", text.encode("latin-1"))
 
 
+STMT_H = ("CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;GRUPO_DFP;MOEDA;ESCALA_MOEDA;ORDEM_EXERC;DT_INI_EXERC;"
+          "DT_FIM_EXERC;CD_CONTA;DS_CONTA;VL_CONTA;ST_CONTA_FIXA\n")
+SHARES_H = ("CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;QT_ACAO_ORDIN_CAP_INTEGR;QT_ACAO_PREF_CAP_INTEGR;"
+            "QT_ACAO_TOTAL_CAP_INTEGR;QT_ACAO_ORDIN_TESOURO;QT_ACAO_PREF_TESOURO;QT_ACAO_TOTAL_TESOURO\n")
+
+
+def stmt(cnpj, ref, code, value, start=""):
+    return f"{cnpj};{ref};1;X;005410;g;REAL;MIL;ÚLTIMO;{start};{ref};{code};d;{value};S\n"
+
+
+def company_files(kind, year):
+    """DFP/ITR members: WEG (listed) and an unlisted company that must be skipped."""
+    ref = f"{year}-12-31" if kind == "dfp" else f"{year}-09-30"
+    other = "77.777.777/0001-77"
+    return {
+        "DRE_con": STMT_H + stmt(WEG, ref, "3.01", "1000", f"{year}-01-01") + stmt(WEG, ref, "3.11", "150",
+                                                                                     f"{year}-01-01")
+        + stmt(other, ref, "3.01", "5", f"{year}-01-01"),
+        "BPP_con": STMT_H + stmt(WEG, ref, "2.03", "4000"),
+        "composicao_capital": SHARES_H + f"{WEG};{ref};1;WEG;4197317998;0;4197317998;1488307;0;1488307\n"
+        + f"{WEG};{ref};2;WEG;4197317998;0;4197317998;1000;0;1000\n" + f"{other};{ref};1;X;1;0;1;0;0;0\n",
+    }
+
+
 def fake_download(url, dest):
-    """Writes tiny zips: FII data for 2025/2026; FCA for 2025 only (2026 answers 404, not published yet)."""
+    """Writes tiny zips: FII data for 2025/2026; FCA for 2025 only (2026 answers 404, not published yet);
+    DFP up to 2025 and ITR up to 2026."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     year = url[-8:-4]
-    if "inf_mensal" in url:
+    if "dfp_" in url or "itr_" in url:
+        kind = "dfp" if "dfp_" in url else "itr"
+        if kind == "dfp" and year == "2026":
+            raise urllib.error.HTTPError(url, 404, "not found", None, None)
+        make_zip(dest, f"{kind}_cia_aberta", year, company_files(kind, year))
+    elif "inf_mensal" in url:
         make_zip(dest, "inf_mensal_fii", year, FII_2026 if year == "2026" else FII_2025)
     elif year == "2026":
         raise urllib.error.HTTPError(url, 404, "not found", None, None)
@@ -171,6 +201,23 @@ def test_collect_stores_fiis_companies_and_tickers(conn, downloader, tmp_path):
     assert tickers["BNKX11"]["security"] == "Units"
     bank = conn.execute("SELECT * FROM universe_company WHERE cnpj = ?", (db.normalize_cnpj(BANK),)).fetchone()
     assert (bank["name"], bank["cvm_code"], bank["sector"]) == ("BANCO X S.A.", "19348", "Bancos")
+
+
+def test_collect_stores_statements_and_share_counts_of_listed_companies(conn, downloader, tmp_path):
+    result = collect(conn, downloader, tmp_path)
+    assert result.failures == []
+    rows = conn.execute("SELECT * FROM universe_company_statements ORDER BY reference_date").fetchall()
+    assert {r["cnpj"] for r in rows} == {db.normalize_cnpj(WEG)}                 # unlisted company skipped
+    assert [(r["reference_date"], r["period_type"]) for r in rows] == [
+        ("2024-09-30", "ITR"), ("2024-12-31", "DFP"), ("2025-09-30", "ITR"), ("2025-12-31", "DFP"),
+        ("2026-09-30", "ITR")]                                                    # statements_years_back = 2
+    last = rows[-1]
+    assert (last["revenue_cents"], last["net_income_cents"], last["equity_cents"]) == (1_000_000_00, 150_000_00,
+                                                                                      4_000_000_00)
+    assert last["source_file"] == "itr_cia_aberta_2026.zip" and "revenue=DRE_con#2" in last["source_rows"]
+    share = conn.execute("SELECT * FROM universe_company_shares WHERE reference_date = '2026-09-30'").fetchone()
+    assert (share["ordinary"], share["treasury"], share["period_type"]) == (4197317998, 1000, "ITR")  # newest version
+    assert share["source_rows"] == "itr_cia_aberta_composicao_capital_2026.csv#3"
 
 
 def test_collect_fills_only_empty_ids_of_held_assets(conn, downloader, tmp_path):

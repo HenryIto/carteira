@@ -21,6 +21,7 @@ from test_analysis import TODAY, populate
 from test_services_data import pdf_bytes
 from test_universe import fill_universe
 from test_universe_rank import FakeProvider, add_cdi, add_fund
+from test_universe_rank_stock import BIG, ON, add_company
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "carteira" / "ui" / "app.py"
@@ -230,6 +231,22 @@ def test_carteira_market_ranking_with_and_without_prices(db_path, monkeypatch):
     assert list(table[m.UI_RANK_COL_TICKER])[0] == "GOOD11" and "R$ 90,00" in list(table[m.UI_RANK_COL_PRICE])
     detail = next(d.value for d in at.dataframe if m.UI_RANK_COL_SOURCE in d.value.columns)
     assert any("relatório gerencial" in note for note in detail[m.UI_RANK_COL_SOURCE])
+
+
+def test_carteira_market_ranking_of_stocks(db_path, monkeypatch):
+    fill(db_path, lambda conn: (add_company(conn, "1" * 14, "BOA SA", [("BOAS3", ON)], equity=BIG),
+                                add_company(conn, "4" * 14, "BANCO SA", [("BANC4", ON)], sector="Bancos", equity=BIG)))
+    monkeypatch.setattr(prices, "YFinanceProvider", lambda suffix: FakeProvider({"BOAS3": 10_00}))
+    at = open_page("carteira")
+    at.radio(key="rank_class").set_value("stock").run()
+    assert not at.exception and m.UI_RANK_NONE in texts(at)
+    next(b for b in at.button if b.label == m.UI_RANK_RUN).click().run()
+    assert not at.exception and "1 setor não avaliado pelo analista" in texts(at)
+    table = next(d.value for d in at.dataframe if m.UI_RANK_COL_PRE in d.value.columns)
+    assert list(table[m.UI_RANK_COL_TICKER]) == ["BOAS3"] and m.UI_RANK_COL_MARKET_CAP in table.columns
+    assert list(table[m.UI_RANK_COL_SECTOR]) == ["Máquinas e Equipamentos"]
+    detail = next(d.value for d in at.dataframe if m.UI_RANK_COL_SOURCE in d.value.columns)
+    assert any("composição do capital" in note for note in detail[m.UI_RANK_COL_SOURCE])
 
 
 # --- Aporte ---------------------------------------------------------------------------

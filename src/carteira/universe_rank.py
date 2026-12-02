@@ -1,4 +1,5 @@
-"""Market ranking of the CVM universe (candidate search, step 3): configuration, filters and shortlist.
+"""Market ranking of the CVM universe (candidate search, step 3): configuration, filters (FIIs and stocks) and
+shortlist.
 
 Pure and deterministic: no database, no clock. Values live in config/candidates.toml
 ([universe_filters], [universe_rank]). User text is in messages.py.
@@ -19,6 +20,8 @@ TARGET_PUBLICS = ("INVESTIDORES EM GERAL", "INVESTIDOR QUALIFICADO", "INVESTIDOR
                   "INVESTIDOR QUALIFICADO E PROFISSIONAL")
 # Exclusion reasons, in the order they are checked (and shown).
 EXCLUSIONS = ("target_public", "exclusive", "fiagro", "no_report", "old_report", "net_worth", "holders")
+STOCK_EXCLUSIONS = ("registration", "issuer_status", "unsupported_sector", "units_only", "no_statements",
+                    "old_statements", "equity")
 
 
 class RankConfigError(ValueError):
@@ -36,6 +39,10 @@ class RankConfig:
     fiagro_name_keywords: tuple[str, ...]
     min_coverage: float
     shortlist_per_class: int
+    stock_registration: tuple[str, ...] = ("Ativo",)
+    stock_issuer_status: tuple[str, ...] = ("Fase Operacional",)
+    min_equity_cents: int = 0
+    max_statement_age_months: int = 6
     config_hash: str = ""
 
 
@@ -49,6 +56,12 @@ _KEYS = {
         "min_holders": ("int", 0, 10 ** 8),
         "include_fiagro": ("bool", None, None),
         "fiagro_name_keywords": ("str_list", None, None),
+    },
+    "universe_stock_filters": {
+        "registration_status": ("str_list", None, None),
+        "issuer_status": ("str_list", None, None),
+        "min_equity_brl": ("int", 0, 10 ** 13),
+        "max_statement_age_months": ("int", 0, 60),
     },
     "universe_rank": {
         "min_coverage": ("float", 0.0, 1.0),
@@ -94,7 +107,9 @@ def parse_config(text: str) -> RankConfig:
     return RankConfig(tuple(values["target_public"]), values["include_exclusive"], values["max_report_age_months"],
                       values["min_net_worth_brl"] * 100, values["min_holders"], values["include_fiagro"],
                       tuple(_fold(k) for k in values["fiagro_name_keywords"]), float(values["min_coverage"]),
-                      values["shortlist_per_class"], hashlib.sha256(text.encode("utf-8")).hexdigest())
+                      values["shortlist_per_class"], tuple(_fold(v) for v in values["registration_status"]),
+                      tuple(_fold(v) for v in values["issuer_status"]), values["min_equity_brl"] * 100,
+                      values["max_statement_age_months"], hashlib.sha256(text.encode("utf-8")).hexdigest())
 
 
 def load_config(path: Path | None = None) -> RankConfig:
@@ -144,9 +159,39 @@ def exclusion(f: FundFacts, newest_report: str, cfg: RankConfig) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class CompanyFacts:
+    """What the stock filters look at, for one company with an exchange ticker."""
+    registration_status: str | None
+    issuer_status: str | None
+    unsupported_sector: bool               # the stock analyst does not rate the sector (banks, insurers...)
+    has_shares: bool                       # at least one ordinary or preferred ticker (units alone do not count)
+    last_statement: str | None             # newest DFP/ITR reference date; None = no statements
+    equity_cents: int | None               # at the newest statement
+
+
+def stock_exclusion(c: CompanyFacts, newest_statement: str, cfg: RankConfig) -> str | None:
+    """First reason (STOCK_EXCLUSIONS) that keeps the company out of the ranking; None = ranked."""
+    if _fold(c.registration_status) not in cfg.stock_registration:
+        return "registration"
+    if _fold(c.issuer_status) not in cfg.stock_issuer_status:
+        return "issuer_status"
+    if c.unsupported_sector:
+        return "unsupported_sector"
+    if not c.has_shares:
+        return "units_only"
+    if c.last_statement is None:
+        return "no_statements"
+    if _months(newest_statement) - _months(c.last_statement) > cfg.max_statement_age_months:
+        return "old_statements"
+    if c.equity_cents is None or c.equity_cents <= 0 or c.equity_cents < cfg.min_equity_cents:
+        return "equity"
+    return None
+
+
 # --- shortlist ------------------------------------------------------------------
 def shortlist(entries: list[tuple[str, float | None, int]], size: int) -> list[str]:
-    """Keys of the `size` best entries (key, pre-score, net worth cents): best pre-score first, entries without
-    a pre-score last; ties by larger net worth, then key (deterministic)."""
+    """Keys of the `size` best entries (key, pre-score, size cents): best pre-score first, entries without
+    a pre-score last; ties by larger size (net worth / equity), then key (deterministic)."""
     ranked = sorted(entries, key=lambda e: (e[1] is None, -(e[1] or 0.0), -e[2], e[0]))
     return [key for key, _, _ in ranked[:size]]

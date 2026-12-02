@@ -148,37 +148,52 @@ def parse_fii(zip_path: Path, by_cnpj: dict[str, int]) -> list[dict]:
 
 
 # --- companies (DFP / ITR) -----------------------------------------------------
-def parse_statements(zip_path: Path, by_cnpj: dict[str, int], by_cvm: dict[str, int]) -> list[dict]:
-    """Key lines of the companies we hold, per reference date (consolidated preferred)."""
-    # (asset_id, ref) -> scope -> field -> list of candidates
-    found: dict[tuple[int, str], dict[str, dict[str, list]]] = {}
+STATEMENT_COLUMNS = ("CNPJ_CIA", "DT_REFER", "VERSAO", "CD_CVM", "ESCALA_MOEDA", "ORDEM_EXERC", "DT_FIM_EXERC",
+                     "CD_CONTA", "VL_CONTA")
+
+
+def parse_statement_lines(zip_path: Path, key_of: Callable[[str, str], object]) -> list[dict]:
+    """Key lines per company and reference date (consolidated preferred), as rows with a "key".
+
+    `key_of(cnpj_digits, cvm_code_without_zeros)` returns the key of a wanted company, or None to skip it.
+    """
+    # (key, ref) -> scope -> field -> list of candidates
+    found: dict[tuple[object, str], dict[str, dict[str, list]]] = {}
+    keys: dict[tuple[str, str], object] = {}
     with zipfile.ZipFile(zip_path) as zf:
         for member in zf.namelist():
             m = re.search(r"_(BPA|BPP|DRE)_(con|ind)_\d{4}\.csv$", member)
             if not m:
                 continue
             statement, scope = m.groups()
-            reader = _read_csv(zf, member)
-            _check_columns(reader, ("CNPJ_CIA", "DT_REFER", "VERSAO", "CD_CVM", "ESCALA_MOEDA",
-                                    "ORDEM_EXERC", "DT_FIM_EXERC", "CD_CONTA", "VL_CONTA"))
+            reader = csv.reader(io.TextIOWrapper(zf.open(member), encoding="latin-1", newline=""), delimiter=";")
+            header = next(reader, [])
+            missing = [c for c in STATEMENT_COLUMNS if c not in header]
+            if missing:
+                raise CollectorError(messages.UPDATE_MISSING_COLUMNS.format(columns=", ".join(missing)))
+            i = {c: header.index(c) for c in (*STATEMENT_COLUMNS, "DT_INI_EXERC") if c in header}
+            i_code, i_ref, i_end, i_order = i["CD_CONTA"], i["DT_REFER"], i["DT_FIM_EXERC"], i["ORDEM_EXERC"]
+            i_start = i.get("DT_INI_EXERC")
+            tag = member.rsplit("_cia_aberta_", 1)[-1][:-9]
             for r in reader:
-                spec = ACCOUNTS.get(r["CD_CONTA"])
+                spec = ACCOUNTS.get(r[i_code])
                 if spec is None or spec[0] != statement:
                     continue
-                if "PEN" in r["ORDEM_EXERC"].upper() or r["DT_FIM_EXERC"] != r["DT_REFER"]:
+                if "PEN" in r[i_order].upper() or r[i_end] != r[i_ref]:
                     continue  # only the current period
-                cvm = r["CD_CVM"].strip().lstrip("0")
-                asset_id = by_cvm.get(cvm) or by_cnpj.get(_digits(r["CNPJ_CIA"]))
-                if asset_id is None:
+                ids = (_digits(r[i["CNPJ_CIA"]]), r[i["CD_CVM"]].strip().lstrip("0"))
+                if ids not in keys:
+                    keys[ids] = key_of(*ids)
+                key = keys[ids]
+                if key is None:
                     continue
-                scale = 1000 if r["ESCALA_MOEDA"].strip().upper() == "MIL" else 1
-                cand = (int(r["VERSAO"] or 0), r.get("DT_INI_EXERC", ""), r["CD_CONTA"],
-                        _cents(r["VL_CONTA"], scale), f"{member.rsplit('_cia_aberta_', 1)[-1][:-9]}#{reader.line_num}")
-                found.setdefault((asset_id, r["DT_REFER"]), {}).setdefault(scope, {}) \
-                     .setdefault(spec[1], []).append(cand)
+                scale = 1000 if r[i["ESCALA_MOEDA"]].strip().upper() == "MIL" else 1
+                cand = (int(r[i["VERSAO"]] or 0), r[i_start] if i_start is not None else "", r[i_code],
+                        _cents(r[i["VL_CONTA"]], scale), f"{tag}#{reader.line_num}")
+                found.setdefault((key, r[i_ref]), {}).setdefault(scope, {}).setdefault(spec[1], []).append(cand)
 
     out = []
-    for (asset_id, ref), scopes in found.items():
+    for (key, ref), scopes in found.items():
         fields = scopes.get("con") or scopes.get("ind")
         values: dict[str, int | None] = {}
         refs, period_start = [], None
@@ -197,12 +212,53 @@ def parse_statements(zip_path: Path, by_cnpj: dict[str, int], by_cvm: dict[str, 
                 if chosen[0][1] and (name == "revenue" or period_start is None):
                     period_start = chosen[0][1]
             refs.extend(f"{name}={c[4]}" for c in chosen)
-        out.append({"asset_id": asset_id, "reference_date": ref, "period_start": period_start,
+        out.append({"key": key, "reference_date": ref, "period_start": period_start,
                     "revenue_cents": values.get("revenue"), "net_income_cents": values.get("net_income"),
                     "ebit_cents": values.get("ebit"), "equity_cents": values.get("equity"),
                     "gross_debt_cents": values.get("debt"), "cash_cents": values.get("cash"),
                     "source_rows": ";".join(refs)})
     return out
+
+
+def parse_statements(zip_path: Path, by_cnpj: dict[str, int], by_cvm: dict[str, int]) -> list[dict]:
+    """Key lines of the companies we hold, per reference date (consolidated preferred)."""
+    rows = parse_statement_lines(zip_path, lambda cnpj, code: by_cvm.get(code) or by_cnpj.get(cnpj))
+    return [{"asset_id": r.pop("key"), **r} for r in rows]
+
+
+SHARE_COLUMNS = ("CNPJ_CIA", "DT_REFER", "VERSAO", "QT_ACAO_ORDIN_CAP_INTEGR", "QT_ACAO_PREF_CAP_INTEGR",
+                 "QT_ACAO_TOTAL_CAP_INTEGR", "QT_ACAO_ORDIN_TESOURO", "QT_ACAO_PREF_TESOURO", "QT_ACAO_TOTAL_TESOURO")
+
+
+def parse_share_counts(zip_path: Path, wanted: Callable[[str], bool]) -> list[dict]:
+    """Share counts (composicao_capital) per company (CNPJ digits) and reference date; newest VERSAO wins.
+
+    A zip without the member gives no rows (older layouts).
+    """
+    best: dict[tuple[str, str], dict] = {}
+    with zipfile.ZipFile(zip_path) as zf:
+        member = _member(zf, "_composicao_capital_")
+        if member is None:
+            return []
+        reader = _read_csv(zf, member)
+        _check_columns(reader, SHARE_COLUMNS)
+        where = member.rsplit("/", 1)[-1]
+        for r in reader:
+            cnpj = _digits(r["CNPJ_CIA"])
+            if not wanted(cnpj):
+                continue
+            version = int(r["VERSAO"] or 0)
+            key = (cnpj, r["DT_REFER"])
+            if key in best and best[key]["_ver"] > version:
+                continue
+            count = lambda col: int(Decimal(r[col].strip() or "0"))  # noqa: E731
+            best[key] = {"_ver": version, "cnpj": cnpj, "reference_date": r["DT_REFER"],
+                         "ordinary": count("QT_ACAO_ORDIN_CAP_INTEGR"), "preferred": count("QT_ACAO_PREF_CAP_INTEGR"),
+                         "total": count("QT_ACAO_TOTAL_CAP_INTEGR"),
+                         "ordinary_treasury": count("QT_ACAO_ORDIN_TESOURO"),
+                         "preferred_treasury": count("QT_ACAO_PREF_TESOURO"),
+                         "treasury": count("QT_ACAO_TOTAL_TESOURO"), "source_rows": f"{where}#{reader.line_num}"}
+    return [{k: v for k, v in row.items() if k != "_ver"} for row in best.values()]
 
 
 # --- storage -------------------------------------------------------------------

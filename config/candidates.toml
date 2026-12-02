@@ -26,9 +26,19 @@ min_holders = 2000               # minimum number of holders (Total_Numero_Cotis
 include_fiagro = false           # FIAGRO funds that report as FIIs (other tax rules): out by default
 fiagro_name_keywords = ["FIAGRO"]  # a fund whose name contains one of these is a FIAGRO ("AGRO" alone hits e.g. ZAGROS)
 
+[universe_stock_filters]
+# Market ranking of stocks: companies of the CVM register with an exchange ticker (ordinary or preferred shares;
+# units alone are not ranked). Sectors the stock analyst does not rate (banks, insurers: see
+# config/analysts/stock.toml unsupported_sector_keywords) are always out. Counts of excluded companies are shown.
+registration_status = ["Ativo"]            # Situacao_Registro_CVM accepted (FCA)
+issuer_status = ["Fase Operacional"]       # Situacao_Emissor accepted (out: pre-operational, judicial recovery...)
+min_equity_brl = 500000000                 # minimum equity at the latest statement, in reais (also: equity > 0)
+max_statement_age_months = 6               # latest DFP/ITR at most this many months older than the newest in the universe
+
 [universe_rank]
 # Universe assets are scored with the SAME analysts, criteria and weights (config/analysts/), but only inputs
 # available without management-report PDFs exist (FIIs: no vacancy, delinquency, WALE), so coverage is lower.
+# Stocks have every statement input; P/E and P/B need the price, fetched for the shortlist only.
 min_coverage = 0.5               # replaces the analyst's min_coverage for the universe only; coverage is always shown
 shortlist_per_class = 20         # prices are fetched (Yahoo Finance) only for this many assets per class,
                                  # chosen by the score of the criteria that need no price

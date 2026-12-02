@@ -58,3 +58,7 @@ fca_url_template = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FCA/DADOS/fca_
 # reporting more than this many months before the newest one loses the ticker (old CNPJ replaced);
 # if more than one is still reporting, none of them gets the ticker (ambiguous: never guess).
 superseded_after_months = 6
+# Statements of every listed company (stock ranking) come from the [cvm] DFP/ITR zips (same files, same cache)
+# plus their composicao_capital member (share counts, for P/E and P/B). Growth and earnings consistency need
+# two years of quarters before the latest one, so more years are read than [cvm] years_back.
+statements_years_back = 2

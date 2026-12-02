@@ -589,8 +589,9 @@ def cmd_universe(args: argparse.Namespace, conn, limit: int = 200) -> int:
 
 def cmd_rank(args: argparse.Namespace, conn, provider=None) -> int:
     try:
+        asset_class = getattr(args, "asset_class", "fii")
         if args.last:
-            run = rank_service.latest(conn)
+            run = rank_service.latest(conn, asset_class)
         else:
             if not args.no_prices:
                 try:
@@ -598,12 +599,12 @@ def cmd_rank(args: argparse.Namespace, conn, provider=None) -> int:
                     print(messages.RANK_RUNNING.format(count=count))
                 except rank_service.universe_rank.RankConfigError:
                     pass
-            run = rank_service.run_fii(conn, provider=provider, fetch_prices=not args.no_prices)
+            run = rank_service.run(conn, asset_class, provider=provider, fetch_prices=not args.no_prices)
     except rank_service.RankError as exc:
         print(messages.ERR_PREFIX.format(message=exc), file=sys.stderr)
         return 1
     if run is None:
-        print(messages.RANK_CLI_NONE)
+        print(messages.RANK_CLI_NONE.format(asset_class=asset_class))
         return 0
     _print_rank(run, args.all, args.detail)
     return 0
@@ -613,7 +614,8 @@ def _print_rank(run, show_all: bool, detail: bool) -> None:
     print(messages.RANK_TITLE.format(class_name=messages.ANALYZE_CLASS_NAMES[run.asset_class], run=run.id,
                                      date=messages.format_date(run.run_at)))
     print(messages.RANK_SUMMARY.format(
-        ranked=run.ranked, reference=messages.format_date(run.universe_reference), analyst="config/analysts/fii.toml",
+        ranked=run.ranked, reference=messages.format_date(run.universe_reference),
+        analyst=rank_service.ANALYST_FILES[run.asset_class],
         coverage=messages.UI_NONE if run.min_coverage is None else messages.format_pct(run.min_coverage * 100, 0)))
     excluded = [messages.RANK_EXCLUDED_ITEM.format(count=n, reason=messages.RANK_EXCLUSIONS[k])
                 for k, n in run.excluded.items() if n]
@@ -621,7 +623,7 @@ def _print_rank(run, show_all: bool, detail: bool) -> None:
         print(messages.RANK_EXCLUDED.format(items="; ".join(excluded)))
     if run.price_failures:
         print(messages.RANK_PRICE_FAILURES.format(count=len(run.price_failures), items="; ".join(run.price_failures)))
-    print(messages.RANK_LIMITS)
+    print(messages.RANK_LIMITS[run.asset_class])
     print(messages.ANALYZE_PLACEHOLDER)
     print()
     shown = run.assets if show_all else [a for a in run.assets if a.shortlisted]
@@ -632,7 +634,7 @@ def _print_rank(run, show_all: bool, detail: bool) -> None:
         print(messages.RANK_CLI_LINE.format(
             pos=pos, ticker=a.ticker, score=messages.UI_NONE if score is None else messages.format_decimal(score, 1),
             coverage=messages.format_pct(a.coverage * 100, 0), status=messages.RANK_STATUS[a.status],
-            kind=messages.RANK_CLI_KIND.format(kind=messages.UNIVERSE_FII_TYPES[a.kind]) if a.kind else "",
+            kind=messages.RANK_CLI_KIND.format(kind=_rank_kind(run.asset_class, a.kind)) if a.kind else "",
             holding=messages.RANK_CLI_HOLDING.format(holding=messages.RANK_HOLDING[a.holding]) if a.holding else ""))
         if detail:
             for c in a.criteria:
@@ -644,6 +646,11 @@ def _print_rank(run, show_all: bool, detail: bool) -> None:
     hidden = len(run.assets) - len(shown)
     if hidden:
         print(messages.RANK_CLI_MORE.format(count=hidden))
+
+
+def _rank_kind(asset_class: str, kind: str) -> str:
+    """FII type label, or the stock sector as reported to the CVM."""
+    return messages.UNIVERSE_FII_TYPES.get(kind, kind) if asset_class == "fii" else kind
 
 
 def cmd_aporte(args: argparse.Namespace, conn) -> int:
@@ -837,6 +844,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_uni.set_defaults(func=cmd_universe)
 
     p_rank = sub.add_parser("rank", help=messages.CLI_HELP_RANK)
+    p_rank.add_argument("--class", dest="asset_class", choices=rank_service.CLASSES, default="fii",
+                        help=messages.CLI_HELP_RANK_CLASS)
     p_rank.add_argument("--no-prices", action="store_true", help=messages.CLI_HELP_RANK_NO_PRICES)
     p_rank.add_argument("--last", action="store_true", help=messages.CLI_HELP_RANK_LAST)
     p_rank.add_argument("--all", action="store_true", help=messages.CLI_HELP_RANK_ALL)
