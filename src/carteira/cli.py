@@ -9,7 +9,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from . import allocation, collectors, db, importer, inbox, messages, validation
+from . import allocation, collectors, db, importer, inbox, messages, report, validation
 from .analysis import runner as analysis_runner
 from .analysis.config import ConfigError, load_analyst
 from .analysis.registry import ANALYST_ORDER, SPECS
@@ -501,33 +501,11 @@ def cmd_candidate(args: argparse.Namespace, conn) -> int:
 
 
 def _fmt_reason(line: "allocation.Line") -> str:
-    r = line.reasons[0]
-    score = messages.format_decimal(r["score"], 1)
-    coverage = messages.format_decimal(r["coverage"] * 100, 0)
-    if line.kind == "class_value":
-        return messages.LINE_REASON_FIXED.format(score=score, coverage=coverage, run=r["run_id"])
-    parts = [messages.LINE_REASON.format(
-        score=score, coverage=coverage, weight=messages.format_decimal(r["weight_pct"], 1),
-        price=messages.LINE_PRICE.format(price=messages.format_brl(r["price_cents"]), date=r["price_date"]),
-        run=r["run_id"])]
-    if r.get("cap"):
-        parts.append(messages.LINE_CAP[r["cap"]])
-    if r.get("carried_units"):
-        parts.append(messages.LINE_CARRY.format(units=r["carried_units"]))
-    return "; ".join(parts)
+    return messages.format_line_reason(line.kind, line.reasons[0])
 
 
 def _fmt_exclusion(code: str, params: dict) -> str:
-    fmt = dict(params)
-    if code == "blocking_alert":
-        fmt["alert"] = messages.ALERT_SHORT[params["code"]]
-    for key in ("score", "min"):
-        if key in fmt:
-            fmt[key] = messages.format_decimal(fmt[key], 1)
-    if code == "coverage_below":
-        fmt["coverage"] = messages.format_decimal(params["coverage"] * 100, 0)
-        fmt["min"] = messages.format_decimal(params["min"] * 100, 0)
-    return messages.EXCLUSION_TEXTS[code].format(**fmt)
+    return messages.format_exclusion(code, params)
 
 
 def _print_plan(plan: "allocation.Plan", cfg: "allocation.AllocConfig", explain: bool) -> None:
@@ -627,7 +605,42 @@ def cmd_aporte(args: argparse.Namespace, conn) -> int:
         print(messages.APORTE_NO_ASSETS)
         return 0
     _print_plan(plan, cfg, args.explain)
-    print(messages.APORTE_SAVED.format(id=allocation.save(conn, plan, cfg.config_hash)))
+    rec_id = allocation.save(conn, plan, cfg.config_hash, snapshot=report.build_snapshot(conn, plan, cfg))
+    print(messages.APORTE_SAVED.format(id=rec_id))
+    if args.report:
+        return _write_report(conn, rec_id)
+    return 0
+
+
+def _write_report(conn, rec_id: int) -> int:
+    try:
+        md, page = report.write_report(conn, rec_id)
+    except report.ReportError as exc:
+        print(messages.ERR_PREFIX.format(message=exc), file=sys.stderr)
+        return 1
+    print(messages.REPORT_FILES.format(md=md, html=page))
+    return 0
+
+
+def cmd_relatorio(args: argparse.Namespace, conn) -> int:
+    return _write_report(conn, args.id)
+
+
+def cmd_historico(args: argparse.Namespace, conn) -> int:
+    if args.id is not None:
+        try:
+            print(report.render_markdown(report.load(conn, args.id)), end="")
+        except report.ReportError as exc:
+            print(messages.ERR_PREFIX.format(message=exc), file=sys.stderr)
+            return 1
+        return 0
+    rows = report.history(conn)
+    if not rows:
+        print(messages.HISTORY_EMPTY)
+        return 0
+    print("\n".join(_table(messages.HISTORY_HEADERS, [
+        [str(r["id"]), messages.format_date(r["run_at"]), messages.format_brl(r["contribution_cents"]),
+         str(r["n"])] for r in rows])))
     return 0
 
 
@@ -703,7 +716,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ap = sub.add_parser("aporte", help=messages.CLI_HELP_APORTE)
     p_ap.add_argument("value", help=messages.CLI_HELP_APORTE_VALUE)
     p_ap.add_argument("--explain", action="store_true", help=messages.CLI_HELP_APORTE_EXPLAIN)
+    p_ap.add_argument("--report", action="store_true", help=messages.CLI_HELP_APORTE_REPORT)
     p_ap.set_defaults(func=cmd_aporte)
+    p_rel = sub.add_parser("relatorio", help=messages.CLI_HELP_RELATORIO)
+    p_rel.add_argument("id", type=int, help=messages.CLI_HELP_RELATORIO_ID)
+    p_rel.set_defaults(func=cmd_relatorio)
+    p_his = sub.add_parser("historico", help=messages.CLI_HELP_HISTORICO)
+    p_his.add_argument("id", nargs="?", type=int, help=messages.CLI_HELP_HISTORICO_ID)
+    p_his.set_defaults(func=cmd_historico)
     return parser
 
 

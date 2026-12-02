@@ -478,3 +478,118 @@ LINE_REASON_FIXED = "melhor nota elegível da classe: nota {score}, cobertura {c
 LINE_PRICE = "cotação {price} em {date} (tabela prices)"
 LINE_CAP = {"asset": "limitado pelo teto por ativo", "class": "limitado pelo teto por ativo na classe"}
 LINE_CARRY = "inclui {units} un. da sobra repassada"
+
+
+def format_pct(value: Decimal | float | int, places: int = 1) -> str:
+    """'12,5%'."""
+    return f"{format_decimal(value, places)}%"
+
+
+def format_date(iso: str | None) -> str:
+    """'2026-12-02' (or a longer ISO timestamp) -> '02/12/2026'."""
+    if not iso:
+        return "—"
+    parts = iso[:10].split("-")
+    return f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else iso
+
+
+def format_line_reason(kind: str, r: dict) -> str:
+    """Short reason of a recommended line (r = first stored reason)."""
+    score, coverage = format_decimal(r["score"], 1), format_decimal(r["coverage"] * 100, 0)
+    if kind == "class_value":
+        return LINE_REASON_FIXED.format(score=score, coverage=coverage, run=r["run_id"])
+    parts = [LINE_REASON.format(
+        score=score, coverage=coverage, weight=format_decimal(r["weight_pct"], 1),
+        price=LINE_PRICE.format(price=format_brl(r["price_cents"]), date=r["price_date"]), run=r["run_id"])]
+    if r.get("cap"):
+        parts.append(LINE_CAP[r["cap"]])
+    if r.get("carried_units"):
+        parts.append(LINE_CARRY.format(units=r["carried_units"]))
+    return "; ".join(parts)
+
+
+def format_exclusion(code: str, params: dict) -> str:
+    fmt = dict(params)
+    if code == "blocking_alert":
+        fmt["alert"] = ALERT_SHORT[params["code"]]
+    for key in ("score", "min"):
+        if key in fmt:
+            fmt[key] = format_decimal(fmt[key], 1)
+    if code == "coverage_below":
+        fmt["coverage"] = format_decimal(params["coverage"] * 100, 0)
+        fmt["min"] = format_decimal(params["min"] * 100, 0)
+    return EXCLUSION_TEXTS[code].format(**fmt)
+
+
+# --- Contribution report (report / relatorio / historico) -------------------
+CLI_HELP_APORTE_REPORT = "também grava o relatório (Markdown e HTML) em data/reports"
+CLI_HELP_RELATORIO = "regenera o relatório de uma recomendação passada, só com os dados gravados"
+CLI_HELP_RELATORIO_ID = "número da recomendação (veja 'historico')"
+CLI_HELP_HISTORICO = "lista as recomendações passadas ou mostra uma delas"
+CLI_HELP_HISTORICO_ID = "número da recomendação a mostrar (opcional)"
+
+REPORT_FILES = "Relatório gravado:\n  {md}\n  {html}"
+REPORT_NOT_FOUND = "recomendação #{id} não encontrada"
+REPORT_NO_SNAPSHOT = ("a recomendação #{id} foi gravada antes do relatório existir e não tem os dados "
+                      "necessários; rode 'aporte' de novo")
+HISTORY_EMPTY = "Nenhuma recomendação gravada ainda."
+HISTORY_HEADERS = ["Id", "Data", "Aporte", "Linhas"]
+
+REPORT_DOC_TITLE = "Relatório de aporte #{id} - {date}"
+REPORT_SECTION_TITLES = {
+    "summary": "Resumo",
+    "warnings": "Avisos",
+    "lines": "Linhas recomendadas",
+    "detail": "Detalhe por ativo",
+    "changes": "Mudanças desde a recomendação anterior",
+    "method": "Nota de método",
+}
+REPORT_SUMMARY_AMOUNT = "Aporte: {amount}"
+REPORT_SUMMARY_DATE = "Data: {date}"
+REPORT_SUMMARY_PORTFOLIO = "Carteira antes do aporte: {before}; depois: {after}"
+REPORT_SUMMARY_INVESTED = "Investido em compras: {amount}"
+REPORT_SUMMARY_RESERVE = "Reserva (não investida): {amount}"
+REPORT_SUMMARY_LEFTOVER = "Sobra: {amount}"
+REPORT_CLASS_HEADERS = ["Classe", "Meta", "Atual (antes)", "Atual (depois)", "Compras"]
+REPORT_CLASS_NOTE = "Percentuais sobre a carteira; 'depois' considera a carteira já com o aporte de {amount}."
+REPORT_STALE_TITLE = "Dados desatualizados"
+REPORT_STALE_ITEM = "{label}: último dado de preço em {date}"
+REPORT_STALE_NO_DATE = "{label}: sem cotação registrada"
+REPORT_STALE_OVER_LIMIT = ("{share} dos ativos ({count} de {total}) estão desatualizados, acima do limite de "
+                           "{limit}. Atualize os dados antes de decidir.")
+REPORT_EXCLUDED_TITLE = "Ativos sem nota ou excluídos"
+REPORT_EXCLUDED_ITEM = "{label} ({class_name}): {why}"
+REPORT_ALERTS_TITLE = "Alertas nos ativos recomendados"
+REPORT_ALERT_ITEM = "{label}: {message}"
+REPORT_NO_WARNINGS = "Nenhum aviso."
+REPORT_LINE_HEADERS = ["Ativo", "Classe", "Qtde", "Valor", "Nota", "Cobertura", "Motivo"]
+REPORT_NO_LINES = "Nenhuma compra recomendada."
+REPORT_RESERVE_TITLE = "Reserva e sobra"
+REPORT_DETAIL_SUMMARY = "{label} - nota {score}, cobertura {coverage}"
+REPORT_DETAIL_ANALYSIS = "Análise #{run} de {run_at}; critérios: {criteria_set}."
+REPORT_DETAIL_PRICE = "Preço: {price} em {date} (provedor: {source})."
+REPORT_DETAIL_NO_PRICE = "Renda fixa: valorizada pelo valor aplicado (sem cotação de mercado)."
+REPORT_CRIT_HEADERS = ["Critério", "Valor usado", "Nota", "Peso", "Fonte"]
+REPORT_CRIT_NO_DATA = "sem dado válido"
+REPORT_CRIT_STALE = "desatualizado"
+REPORT_SRC_DOC = "documento {document}, p. {page}"
+REPORT_SRC_DOC_NO_PAGE = "documento {document}"
+REPORT_SRC_APPROVED = "indicador aprovado manualmente"
+REPORT_SRC_CORRECTED = "indicador corrigido manualmente (valor extraído: {original})"
+REPORT_RATES_TITLE = "Séries de taxas públicas (última leitura na data da recomendação)"
+REPORT_RATE_ITEM = "{name}: {value} em {date} (provedor: {source})"
+REPORT_CHANGES_PREV = "Comparado com a recomendação #{id} de {date}."
+REPORT_CHANGES_ENTERED = "Entraram na lista: {items}"
+REPORT_CHANGES_LEFT = "Saíram da lista: {items}"
+REPORT_CHANGES_SCORE = "{label}: nota {before} → {after} ({delta})"
+REPORT_CHANGES_SCORE_TITLE = "Mudanças relevantes de nota (a partir de {limit} ponto(s))"
+REPORT_CHANGES_NONE = "Nenhuma mudança relevante."
+REPORT_METHOD = [
+    "Esta recomendação usa apenas fundamentos, relatórios de gestão, releases de resultados, cotações "
+    "e taxas públicas. Não usa notícias, boatos nem sentimento de mercado. A análise é feita localmente, "
+    "sem IA e sem chamadas a serviços externos.",
+    "Este relatório é apoio à decisão: não é recomendação de investimento nem garantia de retorno. "
+    "Revise os números e as fontes antes de investir.",
+]
+REPORT_HTML_FOOTER = "Gerado localmente a partir dos dados gravados na recomendação #{id}."
+REPORT_CLASS_RESERVE = "Reserva e sobra"

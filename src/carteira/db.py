@@ -230,7 +230,8 @@ CREATE TABLE IF NOT EXISTS recommendations (
     run_at TEXT NOT NULL,
     contribution_cents INTEGER NOT NULL,
     config_hash TEXT NOT NULL,           -- sha256 of config/allocation.toml
-    analysis_run_id INTEGER              -- highest analysis run among the scores used
+    analysis_run_id INTEGER,             -- highest analysis run among the scores used
+    snapshot TEXT                        -- JSON: everything the report needs besides the lines
 );
 
 CREATE TABLE IF NOT EXISTS recommendation_lines (
@@ -305,6 +306,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     have = {r["name"] for r in conn.execute("PRAGMA table_info(analysis_scores)")}
     if "reason" not in have:
         conn.execute("ALTER TABLE analysis_scores ADD COLUMN reason TEXT")
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(recommendations)")}
+    if "snapshot" not in have:
+        conn.execute("ALTER TABLE recommendations ADD COLUMN snapshot TEXT")
     conn.commit()
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'documents'").fetchone()["sql"]
     if "extraction_failed" not in sql:
