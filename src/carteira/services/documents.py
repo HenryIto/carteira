@@ -12,6 +12,11 @@ from .. import db, inbox, messages, validation
 from ..extractors import runner
 from .common import Outcome
 
+
+def upload_max_bytes() -> int:
+    """Configured maximum size of one uploaded PDF."""
+    return db.get_upload_max_bytes()
+
 PDF_MAGIC = b"%PDF-"
 MAX_STEM = 100
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),

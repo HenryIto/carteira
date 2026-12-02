@@ -1,5 +1,7 @@
 """Smoke tests of the web UI pages (Streamlit AppTest) and of the `carteira ui` launcher."""
 
+import ast
+import shutil
 import tomllib
 from datetime import date
 from pathlib import Path
@@ -7,9 +9,11 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import bt_seed
 from carteira import allocation, cli, collectors, db, inbox, messages as m, report, validation
+from carteira.backtest import report as bt_report
 from carteira.collectors.common import CollectorResult
-from carteira.services import analysis, documents, importing
+from carteira.services import analysis, config_files, contribution, documents, importing
 from carteira.ui import context, style
 from test_allocation import CFG_TEXT, add_asset, seed
 from test_analysis import TODAY, populate
@@ -18,7 +22,8 @@ from test_services_data import pdf_bytes
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "carteira" / "ui" / "app.py"
 EXAMPLE = ROOT / "data" / "example_portfolio.csv"
-PLACEHOLDERS = ("historico", "backtest", "configuracoes")
+PAGES = ("painel", "carteira", "dados", "revisao", "analises", "aporte", "historico", "backtest", "configuracoes",
+         "ajuda")
 
 
 @pytest.fixture
@@ -30,6 +35,10 @@ def db_path(tmp_path, monkeypatch):
     monkeypatch.setattr(allocation, "CONFIG_FILE", cfg)
     monkeypatch.setattr(report, "REPORTS_DIR", tmp_path / "reports")
     monkeypatch.setattr(inbox, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(bt_report, "BACKTESTS_DIR", tmp_path / "backtests")
+    config = tmp_path / "config"                     # the real config/ folder is never written by tests
+    shutil.copytree(ROOT / "config", config, ignore=shutil.ignore_patterns("backups"))
+    monkeypatch.setattr(config_files, "CONFIG_DIR", config)
     return path
 
 
@@ -365,13 +374,211 @@ def test_analises_drill_down_with_history(db_path):
     assert not at.exception and m.UI_SCORE_STATUS["not_rated"] in at.dataframe[0].value.to_string()
 
 
-# --- placeholders ----------------------------------------------------------------------
-@pytest.mark.parametrize("page", PLACEHOLDERS)
-def test_placeholder_pages(db_path, page):
-    at = open_page(page)
-    assert at.title[0].value == m.UI_PAGE_TITLES[page]
-    assert "próximas etapas" in at.info[0].value
+# --- every page: empty DB, example data, error scenario --------------------------------------
+NO_DB_PAGES = ("configuracoes", "ajuda")
 
+
+@pytest.mark.parametrize("scenario", ["empty", "example", "error"])
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_renders_without_raw_errors(db_path, monkeypatch, tmp_path, page, scenario):
+    if scenario == "example":
+        fill(db_path, example)
+    elif scenario == "error":
+        broken = tmp_path / "not_a_db"
+        broken.mkdir()                                       # a folder: SQLite cannot open it
+        monkeypatch.setenv(context.DB_ENV, str(broken))
+        (config_files.CONFIG_DIR / config_files.EDITABLE[0]).write_text("[criteria\n", encoding="utf-8")
+    at = open_page(None if page == "painel" else page)
+    assert at.title[0].value == m.UI_PAGE_TITLES[page] or scenario == "error"
+    assert "Traceback" not in texts(at)
+    if scenario == "error" and page not in NO_DB_PAGES:
+        assert m.UI_ERROR_GENERIC in [e.value for e in at.error]
+        assert any(x.label == m.UI_ERROR_DETAILS for x in at.expander)
+    else:
+        assert m.UI_ERROR_GENERIC not in [e.value for e in at.error]
+    if scenario == "error" and page == "configuracoes":
+        assert any("texto TOML inválido" in e.value for e in at.error)
+
+
+def test_no_page_imports_the_db_layer():
+    """Pages talk to services only (plus messages and the ui helpers)."""
+    allowed = ("streamlit", "carteira.messages", "carteira.services", "carteira.ui", "decimal", "pathlib")
+    for path in sorted((APP.parent / "views").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module] if node.module != "carteira" else [f"carteira.{a.name}" for a in node.names]
+            else:
+                continue
+            for name in names:
+                assert name.startswith(allowed), f"{path.name} imports {name}"
+                assert "sqlite3" not in name and name != "carteira.db"
+
+
+def test_painel_first_steps_checklist(db_path):
+    at = open_page()
+    body = texts(at)
+    assert m.UI_STEPS_TITLE in body and m.UI_STEPS_CAPTION.format(done=1, total=7) in body
+    assert m.UI_STEP_LABELS["portfolio"] in body and m.UI_STEP_TODO in body
+    fill(db_path, example)
+    assert m.UI_STEPS_CAPTION.format(done=2, total=7) in texts(open_page())
+
+
+# --- Histórico --------------------------------------------------------------------------------
+def two_recommendations(conn):
+    fresh(conn)
+    contribution.save(conn, contribution.compute(conn, "1.000,00"))
+    contribution.save(conn, contribution.compute(conn, "2.500,00"))
+
+
+def test_historico_empty(db_path):
+    at = open_page("historico")
+    assert m.UI_HIST_EMPTY in texts(at)
+
+
+def test_historico_open_download_regenerate_and_compare(db_path, tmp_path):
+    fill(db_path, two_recommendations)
+    at = open_page("historico")
+    table = at.dataframe[0].value.to_string()
+    assert "R$ 2.500,00" in table and "R$ 1.000,00" in table and m.UI_HIST_HAS_REPORT in table
+    body = texts(at)
+    assert "Recomendação de aporte #2" in body or "#2" in body
+    assert m.REPORT_SECTION_TITLES["summary"] in body and m.REPORT_SECTION_TITLES["method"] in body
+    assert len(at.get("download_button")) == 2
+    at.selectbox(key="hist_rec").set_value(1).run()
+    assert "R$ 1.000,00" in texts(at)
+    button(at, m.UI_HIST_REGENERATE).click().run()
+    assert not at.exception and any(".html" in s.value for s in at.success)
+    assert list((tmp_path / "reports").glob("aporte_*_1.md"))
+    body = texts(at)
+    assert m.UI_HIST_TOTALS.format(a="R$ 1.000,00", b="R$ 2.500,00") in body
+    assert m.UI_HIST_AMOUNTS in body
+    at.selectbox(key="hist_base").set_value(2).run()
+    assert m.UI_HIST_COMPARE_SAME in [w.value for w in at.warning]
+
+
+# --- Backtest ---------------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def bt_db(tmp_path_factory):
+    path = tmp_path_factory.mktemp("btui") / "seed.db"
+    bt_seed.build(path).close()
+    return path
+
+
+def test_backtest_empty_db_run_shows_friendly_error(db_path):
+    at = open_page("backtest")
+    assert m.UI_BT_EMPTY in texts(at) and m.UI_BT_COMPARE_NEED_TWO in texts(at)
+    button(at, m.UI_BT_RUN).click().run()
+    assert not at.exception
+    assert any("cotações" in e.value for e in at.error)
+
+
+def test_backtest_run_limitations_first_list_and_compare(db_path, bt_db):
+    shutil.copy(bt_db, db_path)
+    at = open_page("backtest")
+    inputs = {t.label: t for t in at.text_input}
+    inputs[m.UI_BT_START].set_value("2024-01")
+    inputs[m.UI_BT_END].set_value("2026-10")
+    inputs[m.UI_BT_SPLIT].set_value("2026-01")
+    button(at, m.UI_BT_RUN).click().run()
+    assert not at.exception
+    assert any("Backtest #1 gravado" in s.value for s in at.success)
+    md = [x.value for x in at.markdown]
+    limits = next(i for i, v in enumerate(md) if m.UI_BT_LIMITS in v)
+    first_number = next(i for i, v in enumerate(md) if m.UI_BT_METRICS in v or "amostra insuficiente" in v
+                        or m.UI_BT_PERIOD_HEAD.split(":")[0] in v)
+    assert limits < first_number                                     # limitations come first
+    assert "Viés de sobrevivência" in md[limits + 1]
+    assert m.UI_BT_CRITERIA in texts(at)
+    # the seed has too few assets for the default sample: the service refuses conclusions
+    assert m.UI_BT_REFUSED in [w.value for w in at.warning]
+    assert m.UI_BT_READING not in texts(at)
+    # second run with an alternative split, then compare
+    inputs = {t.label: t for t in at.text_input}
+    inputs[m.UI_BT_SPLIT].set_value("2025-06")
+    button(at, m.UI_BT_RUN).click().run()
+    assert any("Backtest #2 gravado" in s.value for s in at.success)
+    body = texts(at)
+    assert m.UI_BT_COMPARE_METRICS in body and m.UI_BT_COMPARE_CONFIG in body
+    compare = at.dataframe[-1].value.to_string()
+    assert "test_start" in compare and "2026-01" in compare and "2025-06" in compare
+
+
+def test_backtest_chart_when_sample_is_sufficient(db_path, bt_db, monkeypatch):
+    shutil.copy(bt_db, db_path)
+    path = config_files.CONFIG_DIR / "backtest.toml"
+    text = path.read_text(encoding="utf-8").replace("min_assets = 8", "min_assets = 1").replace(
+        "min_months = 24", "min_months = 1")
+    assert config_files.save("backtest.toml", text).ok
+    version = config_files.list_backups()[0].id                       # holds the old (strict) file
+    assert config_files.restore(version).ok                           # live is strict again ...
+    alt = config_files.list_backups()[0].id                           # ... and this version is lenient
+    at = open_page("backtest")
+    next(s for s in at.selectbox if s.label == m.UI_BT_VERSION).set_value(alt)
+    button(at, m.UI_BT_RUN).click().run()
+    assert not at.exception
+    assert m.UI_BT_REFUSED not in [w.value for w in at.warning]
+    assert len(at.get("vega_lite_chart")) >= 1 and m.UI_BT_READING in texts(at)
+
+
+# --- Configurações ------------------------------------------------------------------------------
+def test_configuracoes_structured_edit_diff_save_and_restore(db_path):
+    rel = "analysts/fii.toml"
+    original = config_files.read(rel)
+    at = open_page("configuracoes")
+    at.selectbox(key="cfg_file").set_value(rel).run()
+    body = texts(at)
+    assert "provisórios" in body and config_files.hashes().allocation[:12] in body
+    assert m.UI_CFG_WEIGHTS_WARNING in [i.value for i in at.info]
+    key = f"cfg::{rel}::criteria.brick.vacancy_financial"
+    at.number_input(key=f"{key}.worst").set_value(1.0)                # lower_is_better: worst must be > best
+    button(at, m.UI_CFG_REVIEW).click().run()
+    assert any("não combinam" in e.value for e in at.error)
+    assert config_files.read(rel) == original
+    at.number_input(key=f"{key}.worst").set_value(15.0)
+    at.number_input(key=f"{key}.weight").set_value(4.0)
+    button(at, m.UI_CFG_REVIEW).click().run()
+    assert not at.exception
+    assert m.UI_CFG_DIFF_TITLE in texts(at)
+    assert "criteria.brick.vacancy_financial.weight" in at.dataframe[0].value.to_string()
+    assert config_files.read(rel) == original                         # nothing saved before confirming
+    button(at, m.UI_CFG_SAVE).click().run()
+    assert not at.exception
+    assert any("Cópia de segurança" in s.value for s in at.success)
+    assert "weight = 4" in config_files.read(rel)
+    backup = config_files.list_backups()[0]
+    assert config_files.backup_text(backup.id, rel) == original
+    button(at, m.UI_CFG_RESTORE).click().run()
+    assert not at.exception and any("restaurada" in s.value for s in at.success)
+    assert config_files.read(rel) == original and len(config_files.list_backups()) == 2
+
+
+def test_configuracoes_raw_editor_and_sources(db_path):
+    at = open_page("configuracoes")
+    at.selectbox(key="cfg_file").set_value("allocation.toml").run()
+    at.text_area(key="raw::allocation.toml").set_value("[eligibility\nmin_score = 5")
+    button(at, m.UI_CFG_RAW_CHECK).click().run()
+    assert any("texto TOML inválido" in e.value for e in at.error)
+    text = config_files.read("allocation.toml").replace("min_score = 5.0", "min_score = 6.5")
+    at.text_area(key="raw::allocation.toml").set_value(text)
+    button(at, m.UI_CFG_RAW_CHECK).click().run()
+    assert "eligibility.min_score" in at.dataframe[0].value.to_string()
+    button(at, m.UI_CFG_SAVE).click().run()
+    assert "min_score = 6.5" in config_files.read("allocation.toml")
+    # sources: read-only table until the toggle is on
+    assert "api.bcb.gov.br" in at.dataframe[-1].value.to_string()
+    assert not any(t.key == "raw::sources.toml" for t in at.text_area)
+    at.toggle(key="cfg_sources_edit").set_value(True).run()
+    assert any(t.key == "raw::sources.toml" for t in at.text_area)
+
+
+# --- Ajuda ----------------------------------------------------------------------------------------
+def test_ajuda_has_disclaimer_and_rules(db_path):
+    at = open_page("ajuda")
+    body = texts(at)
+    assert "não** é recomendação" in body and "notícias" in body and "Cobertura" in body
 
 # --- theme / launcher -------------------------------------------------------------------
 def test_streamlit_config_is_local_and_matches_style():

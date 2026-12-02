@@ -4,7 +4,6 @@ from decimal import Decimal
 
 import streamlit as st
 
-from carteira import db
 from carteira import messages as m
 from carteira.services import candidates, importing, portfolio, targets
 from carteira.ui import context, fmt, widgets
@@ -22,7 +21,7 @@ with context.connection() as conn:
             st.info(m.UI_EMPTY_PORTFOLIO, icon=":material/info:")
         else:
             c1, c2 = st.columns([3, 2])
-            chosen = c1.multiselect(m.UI_FILTER_CLASS, list(db.ASSET_CLASSES), default=list(db.ASSET_CLASSES),
+            chosen = c1.multiselect(m.UI_FILTER_CLASS, list(portfolio.ASSET_CLASSES), default=list(portfolio.ASSET_CLASSES),
                                     format_func=fmt.class_label)
             search = c2.text_input(m.UI_FILTER_SEARCH)
             shown = portfolio.filter_positions(data.positions, chosen, search)
@@ -70,7 +69,7 @@ with context.connection() as conn:
         current = targets.get_targets(conn)
         texts = {}
         cols = st.columns(2)
-        for i, asset_class in enumerate(db.ASSET_CLASSES):
+        for i, asset_class in enumerate(portfolio.ASSET_CLASSES):
             bp = current.get(asset_class)
             texts[asset_class] = cols[i % 2].text_input(
                 fmt.class_label(asset_class), key=f"target_{asset_class}",
@@ -108,7 +107,7 @@ with context.connection() as conn:
         with left, st.form("add_candidate", clear_on_submit=True):
             st.markdown("**" + m.UI_CAND_ADD_TITLE + "**")
             key = st.text_input(m.UI_CAND_KEY)
-            asset_class = st.selectbox(m.UI_CAND_CLASS, [None, *db.ASSET_CLASSES],
+            asset_class = st.selectbox(m.UI_CAND_CLASS, [None, *portfolio.ASSET_CLASSES],
                                        format_func=lambda c: m.UI_CAND_CLASS_EXISTING if c is None else fmt.class_label(c))
             name = st.text_input(m.UI_CAND_NAME)
             sector = st.text_input(m.UI_CAND_SECTOR)

@@ -9,6 +9,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from .. import allocation, db
 
+ASSET_CLASSES = db.ASSET_CLASSES        # re-exported for the UI (pages never import the DB layer)
+
 
 def share_pct(part: int, total: int) -> Decimal:
     """part/total as a percentage with 2 decimals (0 when total is 0)."""

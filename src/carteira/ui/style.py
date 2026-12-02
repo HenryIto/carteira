@@ -35,6 +35,14 @@ CHART = {
     "history": "#257de0",
 }
 
+# Backtest strategies: color + line dash + point shape, so lines differ without color too.
+STRATEGY_STYLE = {
+    "model": ("#257de0", [1, 0], "circle"),
+    "equal_eligible": ("#d9822b", [6, 3], "square"),
+    "equal_all": ("#8f6ad8", [2, 2], "triangle-up"),
+    "cdi": ("#9aa3ae", [8, 4, 2, 4], "diamond"),
+}
+
 # Status tones for table cells: translucent backgrounds readable in light and dark mode. Always paired
 # with an icon + text label in the cell itself (messages.py), so color is never the only signal.
 TONES = {

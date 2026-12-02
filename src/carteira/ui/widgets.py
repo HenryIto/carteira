@@ -10,9 +10,13 @@ from . import style
 _FLASH = "_flash"
 
 
-def placeholder(page: str) -> None:
-    st.title(m.UI_PAGE_TITLES[page])
-    st.info(m.UI_PLACEHOLDER.format(hint=m.UI_PLACEHOLDER_HINTS[page]), icon=":material/construction:")
+def friendly_error(exc: BaseException) -> None:
+    """Short pt-BR message; the technical details stay folded (never a raw traceback on screen)."""
+    import traceback
+
+    st.error(m.UI_ERROR_GENERIC, icon=":material/error:")
+    with st.expander(m.UI_ERROR_DETAILS):
+        st.code("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)), language="text")
 
 
 def flash(ok: bool, message: str) -> None:
@@ -46,3 +50,35 @@ def changed(ok: bool, message: str) -> None:
     st.cache_data.clear()
     flash(ok, message)
     st.rerun()
+
+
+def blocks(items: list) -> None:
+    """Render report blocks (report.build_document): p, h, ul, table, details."""
+    for block in items:
+        kind = block[0]
+        if kind == "p":
+            st.markdown(_md(block[1]))
+        elif kind == "h":
+            st.markdown(f"**{_md(block[1])}**")
+        elif kind == "ul":
+            st.markdown("\n".join(f"- {_md(t)}" for t in block[1]))
+        elif kind == "table":
+            table([dict(zip(_unique(block[1]), map(str, row))) for row in block[2]])
+        elif kind == "details":
+            for title, inner in block[1]:
+                with st.expander(title):
+                    blocks(inner)
+
+
+def _md(text: str) -> str:
+    """Plain text shown through st.markdown: escape characters Markdown would interpret."""
+    return str(text).replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_").replace("$", "\\$")
+
+
+def _unique(headers: list[str]) -> list[str]:
+    seen: dict[str, int] = {}
+    out = []
+    for h in headers:
+        seen[h] = seen.get(h, 0) + 1
+        out.append(h if seen[h] == 1 else f"{h} ({seen[h]})")
+    return out

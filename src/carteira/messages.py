@@ -722,12 +722,7 @@ UI_PAGE_TITLES = {
     "historico": "Histórico",
     "backtest": "Backtest",
     "configuracoes": "Configurações",
-}
-UI_PLACEHOLDER = "Esta página chega nas próximas etapas. Por enquanto, use a linha de comando: {hint}"
-UI_PLACEHOLDER_HINTS = {
-    "historico": "carteira historico",
-    "backtest": "carteira backtest",
-    "configuracoes": "arquivos em config/",
+    "ajuda": "Ajuda",
 }
 
 # status badges: icon + text, never color alone
@@ -1067,3 +1062,287 @@ UI_COL_FGC = "FGC"
 UI_COL_LIQUIDITY = "Liquidez"
 UI_COL_AS_OF = "Posição de"
 
+
+
+# --- Web interface, part 3: Histórico, Backtest, Configurações, Ajuda, polish -------------------
+# friendly errors (every page)
+UI_ERROR_GENERIC = ("Algo deu errado ao montar esta página. Nenhum dado foi alterado por este erro. "
+                    "Tente recarregar; se continuar, veja os detalhes técnicos abaixo.")
+UI_ERROR_DETAILS = "Detalhes técnicos"
+UI_ERROR_ACTION = "Não foi possível concluir a ação: {message}"
+
+# Painel: first steps
+UI_STEPS_TITLE = "Primeiros passos"
+UI_STEPS_CAPTION = "{done} de {total} etapas concluídas. O status é atualizado a cada visita."
+UI_STEP_DONE = "✓ feito"
+UI_STEP_TODO = "○ pendente"
+UI_STEP_LABELS = {
+    "portfolio": "Importar a carteira (CSV)",
+    "targets": "Definir as metas por classe (somando 100%)",
+    "data": "Atualizar preços, dados da CVM e taxas",
+    "pdfs": "Enviar e processar os relatórios gerenciais (PDF)",
+    "review": "Revisar os indicadores pendentes",
+    "analysis": "Rodar a análise",
+    "recommendation": "Gerar a primeira recomendação de aporte",
+}
+UI_STEP_GO = "Abrir {page}"
+
+# Histórico
+UI_HIST_CAPTION = ("Recomendações gravadas. O conteúdo é remontado apenas com os dados guardados no momento "
+                   "da recomendação: nada é recalculado.")
+UI_HIST_EMPTY = "Nenhuma recomendação gravada ainda. Calcule e salve uma na página Aporte."
+UI_HIST_TAB_LIST = "Recomendações"
+UI_HIST_TAB_COMPARE = "Comparar duas"
+UI_HIST_SELECT = "Recomendação"
+UI_HIST_OPTION = "#{id} · {date} · {amount}"
+UI_HIST_COL_ID = "#"
+UI_HIST_COL_DATE = "Data"
+UI_HIST_COL_AMOUNT = "Aporte"
+UI_HIST_COL_LINES = "Linhas"
+UI_HIST_COL_HASH = "Config (hash)"
+UI_HIST_COL_REPORT = "Relatório"
+UI_HIST_NO_REPORT = "⚠ sem dados de relatório"
+UI_HIST_HAS_REPORT = "✓ disponível"
+UI_HIST_DOWNLOAD_MD = "Baixar Markdown"
+UI_HIST_DOWNLOAD_HTML = "Baixar HTML"
+UI_HIST_REGENERATE = "Gerar arquivos do relatório"
+UI_HIST_REGENERATED = "✓ Relatório gerado: {md} e {html}"
+UI_HIST_CONFIG = "Configuração usada (hash de allocation.toml): {hash}"
+UI_HIST_COMPARE_BASE = "Recomendação anterior (base)"
+UI_HIST_COMPARE_OTHER = "Recomendação comparada"
+UI_HIST_COMPARE_NEED_TWO = "É preciso ter pelo menos duas recomendações gravadas para comparar."
+UI_HIST_COMPARE_SAME = "Escolha duas recomendações diferentes."
+UI_HIST_ENTERED = "Entraram"
+UI_HIST_LEFT = "Saíram"
+UI_HIST_NONE = "nenhum"
+UI_HIST_SCORES = "Mudanças de nota (ativos nas duas)"
+UI_HIST_SCORES_NONE = "Nenhuma nota mudou entre as duas."
+UI_HIST_AMOUNTS = "Mudanças de valor por ativo"
+UI_HIST_AMOUNTS_NONE = "Nenhum valor por ativo mudou."
+UI_HIST_TOTALS = "Aporte: {a} → {b}"
+UI_COL_BEFORE = "Antes"
+UI_COL_AFTER = "Depois"
+UI_COL_DELTA = "Variação"
+UI_DELTA_UP = "▲ +{value}"
+UI_DELTA_DOWN = "▼ −{value}"
+UI_DELTA_ZERO = "= 0"
+
+# Backtest
+UI_BT_CAPTION = ("Teste de sanidade das regras de nota com dados históricos. Não é otimização: nenhum peso é "
+                 "ajustado e nada é gravado em config/.")
+UI_BT_TAB_RUN = "Rodar"
+UI_BT_TAB_RUNS = "Execuções"
+UI_BT_TAB_COMPARE = "Comparar duas"
+UI_BT_START = "Mês inicial (AAAA-MM)"
+UI_BT_END = "Mês final (AAAA-MM)"
+UI_BT_SPLIT = "Início do período de teste (AAAA-MM)"
+UI_BT_RANGE_HELP = "Em branco = desde a primeira cotação / até o último mês completo de cotações."
+UI_BT_SPLIT_HELP = "Calibração = meses antes desta data; teste = desta data em diante. Padrão: config/backtest.toml."
+UI_BT_VERSION = "Configuração"
+UI_BT_VERSION_LIVE = "Atual (config/)"
+UI_BT_VERSION_OPTION = "Versão salva de {date} [{id}] ({files})"
+UI_BT_VERSION_HELP = ("Versões salvas são as cópias feitas antes de cada alteração na página Configurações. Os "
+                      "arquivos da versão substituem os atuais só nesta execução; os demais usam a configuração atual.")
+UI_BT_RUN = "Rodar backtest"
+UI_BT_RUNNING = "Rodando backtest (pode levar alguns minutos)…"
+UI_BT_DONE = "✓ {message}"
+UI_BT_EMPTY = "Nenhum backtest gravado ainda. Preencha o formulário e clique em Rodar backtest."
+UI_BT_SELECT = "Execução"
+UI_BT_OPTION = "#{id} · {date} · {start} a {end}"
+UI_BT_LIMITS = "Limitações (leia antes dos números)"
+UI_BT_REFUSED = ("Amostra insuficiente em todos os períodos: os números ficam gravados, mas nenhuma conclusão "
+                 "é apresentada.")
+UI_BT_PERIOD_SMALL = "⚠ {period}: amostra insuficiente ({assets} ativos, {months} meses): sem conclusões."
+UI_BT_PERIOD_NONE = "○ {period}: nenhum mês no período."
+UI_BT_PERIOD_HEAD = "{period}: {start} a {end} · {months} meses · {assets} ativos"
+UI_BT_METRICS = "Simulação de aportes mensais"
+UI_BT_COL_METRIC = "Medida"
+UI_BT_METRIC_LABELS = {
+    "annualized": "Retorno anualizado",
+    "total_return": "Retorno total",
+    "max_drawdown": "Queda máxima",
+    "final_cents": "Valor final",
+    "invested_cents": "Investido",
+}
+UI_BT_RANK = "Nota × retorno futuro (Spearman e terços)"
+UI_BT_COL_CLASS_H = "Classe · horizonte"
+UI_BT_RANK_CELL = "ρ {rho} · terços {spread}"
+UI_BT_CHART = "Valor acumulado: estratégia × referências"
+UI_BT_CHART_NONE = "Esta execução não tem a série mensal (gravada antes desta versão). Rode de novo para ver o gráfico."
+UI_BT_SERIES_STRATEGY = "Estratégia"
+UI_BT_SERIES_MONTH = "Mês"
+UI_BT_SERIES_VALUE = "Valor (R$)"
+UI_BT_READING = "Leitura (somente fatos)"
+UI_BT_CRITERIA = "Critérios testados e não testados"
+UI_BT_COL_ANALYST = "Analista"
+UI_BT_COL_SET = "Conjunto"
+UI_BT_COL_CRIT = "Critério"
+UI_BT_COL_OBS = "Observações"
+UI_BT_UNTESTED = "Não testados (sem dado público no período): {items}"
+UI_BT_UNTESTED_NONE = "✓ Todos os critérios tiveram dados no período."
+UI_BT_REPORT = "Relatório Markdown: {path}"
+UI_BT_COL_SAMPLE = "{period}"
+UI_BT_SAMPLE = {True: "✓ amostra ok", False: "⚠ amostra insuficiente", None: "○ sem meses"}
+UI_BT_COMPARE_A = "Execução A"
+UI_BT_COMPARE_B = "Execução B"
+UI_BT_COMPARE_NEED_TWO = "É preciso ter pelo menos duas execuções gravadas para comparar."
+UI_BT_COMPARE_METRICS = "Medidas lado a lado"
+UI_BT_COMPARE_CONFIG = "Diferenças de configuração"
+UI_BT_COMPARE_CONFIG_NONE = "✓ Mesma configuração e parâmetros."
+UI_BT_COL_PERIOD = "Período"
+UI_BT_COL_STRATEGY = "Estratégia"
+UI_BT_COL_KEY = "Parâmetro"
+UI_BT_COL_A = "A (#{id})"
+UI_BT_COL_B = "B (#{id})"
+
+# Configurações
+UI_CFG_CAPTION = "Pesos, limites e parâmetros usados pelas análises, pelo aporte, pela validação e pelo backtest."
+UI_CFG_PLACEHOLDER = ("Os valores atuais são **provisórios**: foram escolhidos à mão e ainda não foram "
+                      "calibrados. Trate as notas como apoio à decisão.")
+UI_CFG_HASH = "Hash da configuração de aporte (gravado em cada recomendação): `{allocation}` · conjunto completo (backtest): `{config_set}`"
+UI_CFG_WEIGHTS_WARNING = ("Mudar pesos e limites muda as **próximas** recomendações. As recomendações já gravadas "
+                          "não mudam: cada uma guarda o hash da configuração que usou.")
+UI_CFG_FILE = "Arquivo"
+UI_CFG_FILE_LABELS = {
+    "analysts/fii.toml": "Analista de FIIs",
+    "analysts/stock.toml": "Analista de ações",
+    "analysts/fixed_income.toml": "Analista de renda fixa",
+    "allocation.toml": "Aporte (alocação)",
+    "validation.toml": "Validação de indicadores",
+    "backtest.toml": "Backtest",
+    "sources.toml": "Fontes de dados",
+}
+UI_CFG_TAB_EDIT = "Editar"
+UI_CFG_TAB_BACKUPS = "Cópias de segurança"
+UI_CFG_TAB_SOURCES = "Fontes de dados"
+UI_CFG_SET = "Conjunto de critérios: {name}"
+UI_CFG_DIRECTION = "{direction}"
+UI_CFG_FIELD_LABELS = {
+    "weight": "Peso",
+    "worst": "Pior (nota 0)",
+    "best": "Melhor (nota 10)",
+    "non_blocking": "Não bloqueante",
+    "min_score": "Nota mínima (0 a 10)",
+    "min_coverage": "Cobertura mínima (0 a 1)",
+    "blocking_alerts": "Alertas que excluem o ativo",
+    "score_exponent": "Expoente da nota",
+    "max_pct_per_asset": "Máximo por ativo (% da carteira)",
+    "max_pct_of_class": "Máximo por ativo (% da classe)",
+    "min_order_cents": "Ordem mínima (centavos)",
+    "mode": "Classe sem ativo elegível",
+    "max_stale_pct": "Máximo de ativos desatualizados (%)",
+    "test_start": "Início do teste (AAAA-MM)",
+    "horizons_months": "Horizontes (meses, separados por vírgula)",
+    "tolerance_pct": "Tolerância (%)",
+    "min": "Mínimo",
+    "max": "Máximo",
+}
+UI_CFG_NON_BLOCKING_HELP = "Marcado: a falta deste dado não reduz a cobertura."
+UI_CFG_SECTION_LABELS = {
+    "eligibility": "Elegibilidade",
+    "split": "Divisão do aporte",
+    "orders": "Ordens",
+    "fallback": "Sem ativo elegível",
+    "data_guard": "Dados desatualizados",
+    "lags": "Defasagens de publicação (dias)",
+    "sample": "Amostra mínima",
+    "simulation": "Simulação",
+    "jump": "Salto máximo mês a mês (%)",
+    "cross_check": "Conferência CVM × relatório",
+    "range": "Faixas plausíveis",
+}
+UI_CFG_FALLBACK_LABELS = {"reserve": "Guardar como reserva", "redistribute": "Redistribuir para outras classes"}
+UI_CFG_NO_FIELDS = "Este arquivo é editado apenas como texto (seção Avançado)."
+UI_CFG_REVIEW = "Revisar alterações"
+UI_CFG_NO_CHANGES = "Nenhuma alteração em relação ao arquivo atual."
+UI_CFG_INVALID = "⛔ Não é possível salvar: {errors}"
+UI_CFG_DIFF_TITLE = "Alterações que serão gravadas"
+UI_CFG_DIFF_TEXT = "Diferença no texto do arquivo"
+UI_CFG_COL_KEY = "Chave"
+UI_CFG_SAVE = "Salvar (com cópia de segurança)"
+UI_CFG_CANCEL = "Descartar alterações"
+UI_CFG_ADVANCED = "Avançado: texto TOML"
+UI_CFG_RAW_HELP = "O texto é validado (sintaxe e esquema) antes de salvar."
+UI_CFG_RAW_CHECK = "Validar e revisar texto"
+UI_CFG_RAW_OK = "✓ Texto válido."
+UI_CFG_BACKUPS_EMPTY = "Nenhuma cópia de segurança ainda. Elas são criadas automaticamente antes de cada gravação."
+UI_CFG_BACKUP_OPTION = "{date} [{id}] · {files}"
+UI_CFG_BACKUP_SELECT = "Cópia de segurança"
+UI_CFG_COL_CREATED = "Criada em"
+UI_CFG_COL_FILES = "Arquivos"
+UI_CFG_RESTORE = "Restaurar esta cópia"
+UI_CFG_RESTORE_HELP = "O arquivo atual também ganha uma cópia de segurança antes de ser substituído."
+UI_CFG_RESTORE_PREVIEW = "Diferença entre o arquivo atual e a cópia ({path})"
+UI_CFG_SOURCES_HELP = "Endereços públicos usados por 'Atualizar dados'. Somente leitura até você ativar a edição."
+UI_CFG_SOURCES_EDIT = "Editar"
+UI_CFG_SOURCES_URL = "Endereço"
+UI_CFG_SOURCES_SECTION = "Fonte"
+UI_CFG_SOURCES_KEY = "Chave"
+UI_CFG_DIRECTION_LABELS = {"higher_is_better": "↑ maior é melhor", "lower_is_better": "↓ menor é melhor"}
+
+# config service (pt-BR validation messages)
+CFG_NOT_EDITABLE = "arquivo não editável pela interface: {path}"
+CFG_SYNTAX = "texto TOML inválido: {detail}"
+CFG_SCHEMA = "configuração inválida: {detail}"
+CFG_MISSING = "falta a chave '{key}'"
+CFG_UNKNOWN = "chave desconhecida ou mal formada '{key}'"
+CFG_NUMBER = "'{key}': pior, melhor e peso devem ser números"
+CFG_BOOL = "'{key}' deve ser verdadeiro ou falso"
+CFG_DIRECTION = "'{key}': direção deve ser uma de {valid}"
+CFG_WEIGHT = "'{key}': o peso deve ser maior que zero"
+CFG_WORST_EQ_BEST = "'{key}': pior e melhor devem ser diferentes"
+CFG_WORST_BEST = "'{key}': pior e melhor não combinam com a direção ({direction})"
+CFG_CHOICE = "'{key}': valores aceitos: {valid}"
+CFG_MIN_MAX = "'{key}': o mínimo deve ser menor ou igual ao máximo"
+CFG_PCT_POSITIVE = "'{key}' deve ser um percentual maior ou igual a zero"
+CFG_PCT_RANGE = "'{key}' deve ser um percentual entre 0 e 100"
+CFG_FIELD_RANGE = "'{key}' deve estar entre {low} e {high}"
+CFG_TABLE_NOT_FOUND = "seção [{table}] não encontrada no arquivo"
+CFG_SAVE_INVALID = "nada foi gravado: {errors}"
+CFG_SAVE_UNCHANGED = "nada foi gravado: o texto é igual ao arquivo atual"
+CFG_SAVED = "✓ {path} salvo. Cópia de segurança da versão anterior: config/backups/{backup}/"
+CFG_BACKUP_NOT_FOUND = "cópia de segurança não encontrada: {id}"
+CFG_BACKUP_EMPTY = "a cópia de segurança {id} não tem arquivos editáveis"
+CFG_RESTORE_INVALID = "nada foi restaurado: {path} na cópia é inválido ({errors})"
+CFG_RESTORED = "✓ Cópia {id} restaurada ({files}). Versão anterior guardada em config/backups/{backup}/"
+
+# Ajuda
+UI_HELP_CAPTION = "Como o app funciona, em linguagem simples."
+UI_HELP_DISCLAIMER = ("**Aviso:** este app é uma ferramenta de **apoio à decisão**. Ele **não** é recomendação "
+                      "de investimento, consultoria ou análise profissional, e **não** garante retorno. "
+                      "Rentabilidade passada não garante rentabilidade futura. A decisão final é sempre sua.")
+UI_HELP_SECTIONS = [
+    ("O que o app faz",
+     "Lê os dados dos seus ativos (ações, FIIs e renda fixa), dá uma nota de 0 a 10 para cada um com regras "
+     "locais e sugere como dividir cada novo aporte entre eles, respeitando as suas metas por classe. "
+     "Tudo roda no seu computador: sem IA, sem serviços de terceiros na análise."),
+    ("Quais dados entram (e quais nunca entram)",
+     "Entram somente: **fundamentos** (demonstrações da CVM), **relatórios gerenciais** e **comunicados de "
+     "resultado** (PDFs que você envia), **preços** de fechamento e **taxas públicas** (CDI, Selic, IPCA, "
+     "Tesouro Direto). **Nunca** entram notícias, rumores, opiniões ou sentimento de mercado."),
+    ("De onde vêm os dados",
+     "Preços e proventos: Yahoo Finance. Demonstrações e informes de FIIs: dados abertos da CVM. Taxas: "
+     "Banco Central (SGS) e Tesouro Transparente. Relatórios gerenciais: os PDFs que você coloca na página "
+     "Dados. Os endereços ficam em config/sources.toml (veja em Configurações)."),
+    ("Validação",
+     "Cada indicador lido de um PDF passa por regras fixas (faixa plausível, campo obrigatório, salto grande "
+     "em relação ao mês anterior, conferência com a CVM). O que parecer estranho vai para a página Revisão, "
+     "onde você aprova, corrige ou rejeita olhando a página do PDF."),
+    ("Nota (0 a 10)",
+     "Cada critério (por exemplo, vacância, P/VP, ROE) vira uma nota de 0 a 10 entre um valor 'pior' e um "
+     "'melhor'. A nota do ativo é a média ponderada pelos pesos. Pesos e limites ficam em config/analysts/ "
+     "e ainda são **provisórios** (não calibrados)."),
+    ("Cobertura",
+     "Cobertura é a parte do peso dos critérios que tinha dado válido e recente. Cobertura de 60% significa "
+     "que 40% do peso ficou sem dado. Abaixo do mínimo configurado, o ativo fica 'não avaliado': o app "
+     "prefere não dar nota a dar uma nota sem base."),
+    ("Divisão do aporte",
+     "O aporte é dividido primeiro entre as classes, para aproximar a carteira das suas metas. Dentro de cada "
+     "classe, vai para os ativos elegíveis (nota e cobertura mínimas, sem alertas que bloqueiam), em proporção "
+     "à nota, respeitando limites por ativo e ordem mínima. Sem ativo elegível, o valor fica como reserva. "
+     "O app nunca vende e nunca envia ordens."),
+    ("Histórico e backtest",
+     "Cada recomendação salva guarda os números e fontes usados, e o hash da configuração: mudar pesos depois "
+     "não altera o passado. O backtest é um teste de sanidade com dados históricos, com limitações "
+     "importantes (viés de sobrevivência, amostra pequena, custos ignorados)."),
+]

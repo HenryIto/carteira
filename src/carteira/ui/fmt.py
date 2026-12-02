@@ -65,3 +65,37 @@ def indicator_name(key: str) -> str:
 
 def criterion_name(key: str) -> str:
     return m.CRITERION_LABELS.get(key, key)
+
+
+def delta(value: float | int | None, text: str) -> str:
+    """Signed change with an arrow and a sign (never color alone); `text` is the formatted absolute value."""
+    if value is None:
+        return m.UI_NONE
+    if value > 0:
+        return m.UI_DELTA_UP.format(value=text)
+    if value < 0:
+        return m.UI_DELTA_DOWN.format(value=text)
+    return m.UI_DELTA_ZERO
+
+
+def brl_delta(cents: int) -> str:
+    return delta(cents, brl(abs(cents)))
+
+
+def score_delta(before: float | None, after: float | None) -> str:
+    if before is None or after is None:
+        return m.UI_NONE
+    return delta(after - before, m.format_decimal(abs(after - before), 1))
+
+
+def ratio_pct(value: float | None, places: int = 1) -> str:
+    """Fraction (0.125) as '12,5%' (or '—')."""
+    return m.UI_NONE if value is None else m.format_pct(value * 100, places)
+
+
+def cents(value: float | int | None) -> str:
+    return m.UI_NONE if value is None else brl(int(round(value)))
+
+
+def num(value: float | None, places: int = 2) -> str:
+    return m.UI_NONE if value is None else m.format_decimal(value, places)

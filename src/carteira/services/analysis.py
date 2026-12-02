@@ -14,6 +14,8 @@ from ..analysis.registry import ANALYST_ORDER, SPECS
 from .alerts import blocking_codes
 from .common import Outcome
 
+LIQUIDITY_VALUES = db.LIQUIDITY_VALUES  # re-exported for the UI (pages never import the DB layer)
+
 RANKED_CLASSES = ("stock", "fii", "fixed_income", "fund")   # display order; funds are never scored
 
 

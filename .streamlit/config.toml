@@ -16,7 +16,7 @@ developmentMode = false
 
 [client]
 toolbarMode = "minimal"        # no deploy button / external links
-showErrorDetails = "full"
+showErrorDetails = "none"         # friendly pt-BR errors; details stay in an expander
 
 [theme]
 font = "sans-serif"            # bundled/system fonts only; nothing downloaded

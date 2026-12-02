@@ -6,3 +6,4 @@ __pycache__/
 data/*
 !data/example_portfolio.csv
 *.db
+config/backups/

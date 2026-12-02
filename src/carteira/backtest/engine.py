@@ -184,7 +184,7 @@ def simulate(strategy: str, dates: list[date], hist: scores.ScoreHistory, book: 
             total += n * last[1] if last else 0
         return total
 
-    index, flows, value_after = [1.0], [], 0.0
+    index, flows, value_after, series = [1.0], [], 0.0, []
     for i, d in enumerate(dates):
         if i:
             prev = dates[i - 1]
@@ -213,12 +213,14 @@ def simulate(strategy: str, dates: list[date], hist: scores.ScoreHistory, book: 
                 else:
                     cash += ln.amount_cents
         value_after = holdings(d) + fi_pool + cash
+        series.append([d.strftime("%Y-%m"), round(value_after)])
     final = holdings(dates[-1]) + fi_pool + cash
+    series.append([dates[-1].strftime("%Y-%m"), round(final)])
     invested = monthly_cents * (len(dates) - 1)
     monthly_irr = metrics.irr(flows + [final])
     return {"invested_cents": invested, "final_cents": round(final), "total_return": final / invested - 1,
             "annualized": metrics.annualize_monthly(monthly_irr), "max_drawdown": metrics.max_drawdown(index),
-            "months": len(dates) - 1}
+            "months": len(dates) - 1, "series": series}   # series: [month, value after contribution]
 
 
 # --- the run ----------------------------------------------------------------

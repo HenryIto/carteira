@@ -4,8 +4,9 @@ Plain functions returning plain data (dataclasses / dicts). No printing, no Stre
 no money/percent formatting (that lives in `carteira.messages`).
 """
 
-from . import (alerts, analysis, candidates, contribution, data_status, documents, identifiers, importing,
-               portfolio, review, targets, updates)
+from . import (alerts, analysis, backtest, candidates, config_files, contribution, data_status, documents, history,
+               identifiers, importing, onboarding, portfolio, review, targets, updates)
 
-__all__ = ["alerts", "analysis", "candidates", "contribution", "data_status", "documents", "identifiers",
-           "importing", "portfolio", "review", "targets", "updates"]
+__all__ = ["alerts", "analysis", "backtest", "candidates", "config_files", "contribution", "data_status",
+           "documents", "history", "identifiers", "importing", "onboarding", "portfolio", "review", "targets",
+           "updates"]

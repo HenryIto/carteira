@@ -2,9 +2,8 @@
 
 import streamlit as st
 
-from carteira import db
 from carteira import messages as m
-from carteira.services import data_status, documents, identifiers, updates
+from carteira.services import data_status, documents, identifiers, portfolio, updates
 from carteira.ui import context, fmt, widgets
 
 UPDATE_RESULT, UPLOAD_RESULT, EXTRACT_RESULT = "dados_update", "dados_upload", "dados_extract"
@@ -69,7 +68,7 @@ with context.connection() as conn:
             st.markdown(m.UI_STATUS_SUMMARY_STALE.format(count=status.stale_count) if status.stale_count
                         else m.UI_STATUS_SUMMARY_OK)
             c1, c2 = st.columns([3, 1])
-            chosen = c1.multiselect(m.UI_FILTER_CLASS, list(db.ASSET_CLASSES), default=list(db.ASSET_CLASSES),
+            chosen = c1.multiselect(m.UI_FILTER_CLASS, list(portfolio.ASSET_CLASSES), default=list(portfolio.ASSET_CLASSES),
                                     format_func=fmt.class_label, key="status_classes")
             stale_only = c2.checkbox(m.UI_STATUS_STALE_ONLY, key="status_stale_only")
             rows = data_status.filter_rows(status.rows, chosen, stale_only)
@@ -114,7 +113,7 @@ with context.connection() as conn:
 
     # --- PDF upload --------------------------------------------------------------------------
     with tab_up:
-        limit_mb = db.get_upload_max_bytes() // (1024 * 1024)
+        limit_mb = documents.upload_max_bytes() // (1024 * 1024)
         st.caption(m.UI_UPLOAD_HELP.format(limit=limit_mb))
         files = st.file_uploader(m.UI_UPLOAD_FILES, type=["pdf"], accept_multiple_files=True, key="pdf_upload")
         b1, b2, _ = st.columns([1, 1, 2])

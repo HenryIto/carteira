@@ -5,7 +5,7 @@ from __future__ import annotations
 import altair as alt
 
 from .. import messages as m
-from .style import CHART
+from .style import CHART, STRATEGY_STYLE
 
 
 def allocation(rows: list[dict]) -> alt.Chart:
@@ -87,4 +87,34 @@ def score_history(rows: list[dict]) -> alt.Chart:
                      alt.Tooltip("rotulo:N", title=m.UI_COL_SCORE)],
         )
         .properties(height=240)
+    )
+
+
+def cumulative(rows: list[dict], strategies: list[tuple[str, str]]) -> alt.Chart:
+    """Portfolio value over time, one line per strategy (color + dash + point shape).
+
+    rows: {"mes" (YYYY-MM), "estrategia" (label), "valor" (reais, float), "rotulo" (pt-BR amount)}.
+    strategies: (key, label) order; keys index STRATEGY_STYLE.
+    """
+    keys, labels = zip(*strategies)
+    scale = {"domain": list(labels)}
+    legend = alt.Legend(orient="top", columns=2, labelLimit=320)   # one merged legend: color + dash + shape
+    return (
+        alt.Chart(alt.Data(values=rows))
+        .mark_line(point=True, strokeWidth=2)
+        .encode(
+            x=alt.X("mes:N", title=m.UI_BT_SERIES_MONTH, sort=None, axis=alt.Axis(labelAngle=-45)),
+            y=alt.Y("valor:Q", title=m.UI_BT_SERIES_VALUE,   # pt-BR thousands separator
+                    axis=alt.Axis(labelExpr="replace(format(datum.value, ',.0f'), regexp(',', 'g'), '.')")),
+            color=alt.Color("estrategia:N", title=None, legend=legend,
+                            scale=alt.Scale(**scale, range=[STRATEGY_STYLE[k][0] for k in keys])),
+            strokeDash=alt.StrokeDash("estrategia:N", title=None, legend=legend,
+                                      scale=alt.Scale(**scale, range=[STRATEGY_STYLE[k][1] for k in keys])),
+            shape=alt.Shape("estrategia:N", title=None, legend=legend,
+                            scale=alt.Scale(**scale, range=[STRATEGY_STYLE[k][2] for k in keys])),
+            tooltip=[alt.Tooltip("mes:N", title=m.UI_BT_SERIES_MONTH),
+                     alt.Tooltip("estrategia:N", title=m.UI_BT_SERIES_STRATEGY),
+                     alt.Tooltip("rotulo:N", title=m.UI_BT_SERIES_VALUE)],
+        )
+        .properties(height=300)
     )

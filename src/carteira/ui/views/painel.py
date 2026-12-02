@@ -3,7 +3,7 @@
 import streamlit as st
 
 from carteira import messages as m
-from carteira.services import alerts, contribution, data_status, portfolio
+from carteira.services import alerts, contribution, data_status, onboarding, portfolio
 from carteira.ui import charts, context, fmt, widgets
 
 st.title(m.UI_PAGE_TITLES["painel"])
@@ -14,6 +14,18 @@ with context.connection() as conn:
     status = data_status.status(conn)
     top = alerts.top_alerts(conn)
     latest = contribution.latest_recommendation(conn)
+    steps = onboarding.checklist(conn)
+
+if not steps.complete:
+    with st.container(border=True):
+        st.subheader(m.UI_STEPS_TITLE)
+        st.caption(m.UI_STEPS_CAPTION.format(done=steps.done_count, total=len(steps.steps)))
+        for step in steps.steps:
+            left, mid, right = st.columns([5, 2, 2], vertical_alignment="center")
+            left.markdown(m.UI_STEP_LABELS[step.key])
+            mid.markdown(m.UI_STEP_DONE if step.done else m.UI_STEP_TODO)
+            right.page_link(f"views/{step.page}.py", label=m.UI_STEP_GO.format(page=m.UI_PAGE_TITLES[step.page]),
+                            icon=":material/arrow_forward:")
 
 if status.stale_count:
     st.warning(m.UI_STALE_BANNER.format(count=status.stale_count, price_days=status.price_days,

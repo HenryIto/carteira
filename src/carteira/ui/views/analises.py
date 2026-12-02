@@ -2,7 +2,6 @@
 
 import streamlit as st
 
-from carteira import db
 from carteira import messages as m
 from carteira.services import analysis
 from carteira.ui import charts, context, fmt, widgets
@@ -138,7 +137,7 @@ with context.connection() as conn:
                 fgc_options = [None, True, False]
                 fgc = st.selectbox(m.UI_FI_FGC, fgc_options, index=fgc_options.index(current.fgc_covered),
                                    format_func=lambda v: m.UI_FI_UNCHANGED if v is None else fmt.yes_no(v))
-                liq_options = [None, *db.LIQUIDITY_VALUES]
+                liq_options = [None, *analysis.LIQUIDITY_VALUES]
                 liquidity = st.selectbox(m.UI_FI_LIQUIDITY, liq_options, index=liq_options.index(current.liquidity),
                                          format_func=lambda v: m.UI_FI_UNCHANGED if v is None
                                          else m.LIQUIDITY_LABELS[v])

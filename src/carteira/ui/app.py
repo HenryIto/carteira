@@ -13,7 +13,7 @@ if str(_SRC) not in sys.path:             # running from a source checkout witho
 import streamlit as st  # noqa: E402
 
 from carteira import messages as m  # noqa: E402
-from carteira.ui import context, style  # noqa: E402
+from carteira.ui import context, style, widgets  # noqa: E402
 
 PAGES = [  # (view file, material icon); order = sidebar order
     ("painel", ":material/dashboard:"),
@@ -25,6 +25,7 @@ PAGES = [  # (view file, material icon); order = sidebar order
     ("historico", ":material/history:"),
     ("backtest", ":material/query_stats:"),
     ("configuracoes", ":material/settings:"),
+    ("ajuda", ":material/help:"),
 ]
 
 st.set_page_config(page_title=m.UI_APP_TITLE, page_icon=":material/account_balance_wallet:", layout="wide")
@@ -34,4 +35,7 @@ nav = st.navigation([st.Page(f"views/{name}.py", title=m.UI_PAGE_TITLES[name], i
 with st.sidebar:
     st.caption(m.UI_SIDEBAR_LOCAL)
     st.caption(m.UI_SIDEBAR_DB.format(path=context.db_path()))
-nav.run()
+try:
+    nav.run()
+except Exception as exc:  # noqa: BLE001 - st.stop / st.rerun are BaseException and pass through
+    widgets.friendly_error(exc)
