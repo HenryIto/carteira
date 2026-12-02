@@ -1,0 +1,166 @@
+# FII analyst: criteria, weights, thresholds and alert limits.
+#
+# !! ALL THRESHOLDS AND WEIGHTS BELOW ARE PLACEHOLDERS !!
+# They are starting points chosen by hand. They must be calibrated later by a backtest
+# before the score is trusted. Edit values here only; the code never hardcodes them.
+#
+# Criterion fields:
+#   input      indicator name or derived metric (pvp, dy_vs_cdi, dividend_trend)
+#   direction  higher_is_better | lower_is_better
+#   worst/best value giving score 0 / score 10 (linear in between, clamped)
+#   weight     relative weight in the weighted average
+#   non_blocking  (optional) true: missing data does not lower coverage
+
+[settings]
+min_coverage = 0.60          # below this share of total weight with data -> "not rated"
+max_age_days = 75            # indicator older than this (from the end of its reference month) = missing + stale alert
+price_max_age_days = 10      # last close older than this = missing + stale alert
+dy_window_months = 12        # months of dividends summed for the 12m dividend yield (all must be present)
+trend_months = 6             # window for the dividend slope
+trend_min_points = 4         # minimum months with a dividend inside the trend window
+cdi_min_observations = 230   # minimum daily CDI observations in the 365 days up to the last one
+
+[sectors]
+# assets.sector (lowercase, no accents) -> criteria set below
+logistica = "brick"
+escritorios = "brick"
+lajes = "brick"
+shoppings = "brick"
+shopping = "brick"
+outros = "brick"
+tijolo = "brick"
+papel = "paper"
+cri = "paper"
+recebiveis = "paper"
+"fundo de fundos" = "fof"
+fof = "fof"
+
+[alerts]
+dividend_fall_months = 3     # alert: dividend falling this many consecutive months
+vacancy_rise_months = 3      # alert: financial vacancy rising this many consecutive months
+delinquency_max = 3.0        # alert: delinquency above this (%)
+pvp_max = 1.25               # alert: P/VP above this ceiling
+
+# ---------------------------------------------------------------- brick (logistics, offices, malls, others)
+[criteria.brick.vacancy_financial]
+input = "vacancy_financial"
+direction = "lower_is_better"
+best = 3
+worst = 15
+weight = 3
+
+[criteria.brick.delinquency]
+input = "delinquency"
+direction = "lower_is_better"
+best = 0
+worst = 5
+weight = 2
+
+[criteria.brick.pvp]
+input = "pvp"
+direction = "lower_is_better"
+best = 0.90
+worst = 1.20
+weight = 2
+
+[criteria.brick.dy_vs_cdi]
+input = "dy_vs_cdi"
+direction = "higher_is_better"
+worst = 0.6
+best = 1.0
+weight = 2
+
+[criteria.brick.dividend_trend]
+input = "dividend_trend"      # slope of the last months, in % of the average dividend per month
+direction = "higher_is_better"
+worst = -3
+best = 1
+weight = 1
+
+[criteria.brick.leverage]
+input = "leverage"            # % of net worth
+direction = "lower_is_better"
+best = 0
+worst = 30
+weight = 1
+
+[criteria.brick.wale_years]
+input = "wale_years"
+direction = "higher_is_better"
+worst = 1
+best = 6
+weight = 1
+non_blocking = true
+
+[criteria.brick.property_count]
+input = "property_count"
+direction = "higher_is_better"
+worst = 1
+best = 15
+weight = 1
+non_blocking = true
+
+# ---------------------------------------------------------------- paper (CRI)
+[criteria.paper.pvp]
+input = "pvp"
+direction = "lower_is_better"
+best = 0.90
+worst = 1.20
+weight = 2
+
+[criteria.paper.dy_vs_cdi]
+input = "dy_vs_cdi"
+direction = "higher_is_better"
+worst = 0.6
+best = 1.0
+weight = 3
+
+[criteria.paper.delinquency]
+input = "delinquency"
+direction = "lower_is_better"
+best = 0
+worst = 5
+weight = 3
+
+[criteria.paper.leverage]
+input = "leverage"
+direction = "lower_is_better"
+best = 0
+worst = 30
+weight = 1
+
+[criteria.paper.dividend_trend]
+input = "dividend_trend"
+direction = "higher_is_better"
+worst = -3
+best = 1
+weight = 1
+
+# ---------------------------------------------------------------- fund of funds
+[criteria.fof.pvp]
+input = "pvp"
+direction = "lower_is_better"
+best = 0.90
+worst = 1.20
+weight = 3
+
+[criteria.fof.dy_vs_cdi]
+input = "dy_vs_cdi"
+direction = "higher_is_better"
+worst = 0.6
+best = 1.0
+weight = 3
+
+[criteria.fof.dividend_trend]
+input = "dividend_trend"
+direction = "higher_is_better"
+worst = -3
+best = 1
+weight = 1
+
+[criteria.fof.leverage]
+input = "leverage"
+direction = "lower_is_better"
+best = 0
+worst = 30
+weight = 1

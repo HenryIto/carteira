@@ -179,6 +179,45 @@ CREATE TABLE IF NOT EXISTS validation_issues (
     message TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+-- Analysis history: every run is kept, nothing is overwritten.
+CREATE TABLE IF NOT EXISTS analysis_runs (
+    id INTEGER PRIMARY KEY,
+    run_at TEXT NOT NULL,
+    config_hash TEXT NOT NULL            -- sha256 of the analyst config file used
+);
+
+CREATE TABLE IF NOT EXISTS analysis_scores (
+    id INTEGER PRIMARY KEY,
+    run_id INTEGER NOT NULL REFERENCES analysis_runs (id),
+    asset_id INTEGER NOT NULL REFERENCES assets (id),
+    analyst TEXT NOT NULL,
+    criteria_set TEXT,                   -- brick / paper / fof; NULL when the sector has none
+    total_score REAL,                    -- NULL when not rated
+    coverage REAL NOT NULL,              -- share of total weight with valid data (0-1)
+    status TEXT NOT NULL CHECK (status IN ('rated', 'not_rated', 'no_criteria_set'))
+);
+
+CREATE TABLE IF NOT EXISTS analysis_criteria (
+    id INTEGER PRIMARY KEY,
+    score_id INTEGER NOT NULL REFERENCES analysis_scores (id),
+    name TEXT NOT NULL,
+    input_name TEXT NOT NULL,
+    input_value REAL,                    -- NULL: no usable data
+    score REAL,
+    weight REAL NOT NULL,
+    indicator_id INTEGER REFERENCES indicators (id),
+    source_page INTEGER,
+    source_note TEXT NOT NULL,           -- pt-BR description of the numbers and sources used
+    stale INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS analysis_alerts (
+    id INTEGER PRIMARY KEY,
+    score_id INTEGER NOT NULL REFERENCES analysis_scores (id),
+    code TEXT NOT NULL,
+    message TEXT NOT NULL
+);
 """
 SCHEMA = (SCHEMA.replace("__DOCUMENTS__", DOCUMENTS_TABLE.replace("__NAME__", "IF NOT EXISTS documents"))
           .replace("__DOCUMENTS_INDEX__", DOCUMENTS_INDEX))

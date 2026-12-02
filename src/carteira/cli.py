@@ -10,6 +10,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from . import collectors, db, importer, inbox, messages, validation
+from .analysis import runner as analysis_runner
+from .analysis.config import ConfigError, load_analyst
 from .extractors import runner
 
 
@@ -333,6 +335,84 @@ def cmd_indicators(args: argparse.Namespace, conn) -> int:
     return 0
 
 
+def _fmt_score(value: float | None) -> str:
+    return messages.format_decimal(value, 1) if value is not None else messages.STATUS_NOT_APPLICABLE
+
+
+def cmd_analyze(args: argparse.Namespace, conn) -> int:
+    try:
+        analyst = load_analyst("fii")
+    except ConfigError as exc:
+        print(messages.ANALYSIS_CONFIG_ERROR.format(detail=exc), file=sys.stderr)
+        return 1
+    run_id, score_ids = analysis_runner.analyze(conn, analyst, args.ticker)
+    if not score_ids:
+        print(messages.ANALYZE_NONE)
+        return 0
+    scores = analysis_runner.run_scores(conn, run_id)
+    print(messages.ANALYZE_TITLE.format(run=run_id, count=len(scores)))
+    rows = []
+    for rank, s in enumerate(scores, 1):
+        alert_codes = [messages.ALERT_SHORT[a["code"]] for a in analysis_runner.alerts_of(conn, s["id"])]
+        rows.append([str(rank), s["ticker"], s["sector"] or messages.STATUS_NOT_APPLICABLE,
+                     _fmt_score(s["total_score"]),
+                     f"{messages.format_decimal(s['coverage'] * 100, 0)}%",
+                     messages.SCORE_STATUS_LABELS[s["status"]],
+                     ", ".join(alert_codes) or messages.NO_ALERTS_SHORT])
+    print("\n".join(_table([messages.HDR_RANK, messages.HDR_TICKER, messages.HDR_SECTOR,
+                            messages.HDR_SCORE, messages.HDR_COVERAGE, messages.HDR_STATUS,
+                            messages.HDR_ALERTS], rows)))
+    print(messages.ANALYZE_PLACEHOLDER)
+    return 0
+
+
+def cmd_explain(args: argparse.Namespace, conn) -> int:
+    score = analysis_runner.latest_score(conn, args.ticker)
+    if score is None:
+        print(messages.EXPLAIN_NONE.format(ticker=args.ticker))
+        return 0
+    print(messages.EXPLAIN_TITLE.format(
+        ticker=score["ticker"], run=score["run_id"], run_at=score["run_at"],
+        criteria_set=score["criteria_set"] or messages.STATUS_NOT_APPLICABLE,
+        config_hash=score["config_hash"][:8]))
+    print(messages.EXPLAIN_TOTAL.format(
+        score=_fmt_score(score["total_score"]),
+        coverage=f"{messages.format_decimal(score['coverage'] * 100, 0)}%",
+        status=messages.SCORE_STATUS_LABELS[score["status"]]))
+    if score["status"] == "no_criteria_set":
+        print(messages.EXPLAIN_NO_SET.format(sector=score["sector"] or messages.STATUS_NOT_APPLICABLE))
+    rows = []
+    for c in analysis_runner.criteria_of(conn, score["id"]):
+        label = messages.CRITERION_LABELS.get(c["input_name"], c["input_name"])
+        if c["input_value"] is not None:
+            value = messages.format_decimal(c["input_value"])
+        else:
+            value = messages.EXPLAIN_STALE if c["stale"] else messages.EXPLAIN_NO_DATA
+        if c["document"] and c["source_page"]:
+            source = messages.EXPLAIN_SOURCE_DOC.format(document=c["document"], page=c["source_page"])
+        elif c["document"]:
+            source = messages.EXPLAIN_SOURCE_DOC_NO_PAGE.format(document=c["document"])
+        else:
+            source = messages.STATUS_NOT_APPLICABLE
+        rows.append([label, value, _fmt_score(c["score"]), messages.format_decimal(c["weight"], 0),
+                     source])
+        if c["source_note"]:
+            rows.append(["", "", "", "", "  " + c["source_note"]])
+    if rows:
+        print("\n".join(_table([messages.HDR_CRITERION, messages.HDR_VALUE_COL,
+                                messages.HDR_SCORE_CRIT, messages.HDR_WEIGHT, messages.HDR_SOURCE],
+                               rows)))
+    alert_rows = analysis_runner.alerts_of(conn, score["id"])
+    if alert_rows:
+        print(messages.EXPLAIN_ALERTS_TITLE)
+        for a in alert_rows:
+            print(f"  - {a['message']}")
+    else:
+        print(messages.EXPLAIN_NO_ALERTS)
+    print(messages.ANALYZE_PLACEHOLDER)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     allowed = ", ".join(db.ASSET_CLASSES)
     parser = argparse.ArgumentParser(prog="carteira", description=messages.CLI_DESCRIPTION)
@@ -380,6 +460,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_ind = sub.add_parser("indicators", help=messages.CLI_HELP_INDICATORS)
     p_ind.add_argument("ticker", help=messages.CLI_HELP_TICKER)
     p_ind.set_defaults(func=cmd_indicators)
+    p_an = sub.add_parser("analyze", help=messages.CLI_HELP_ANALYZE)
+    p_an.add_argument("ticker", nargs="?", help=messages.CLI_HELP_ANALYZE_TICKER)
+    p_an.set_defaults(func=cmd_analyze)
+    p_ex = sub.add_parser("explain", help=messages.CLI_HELP_EXPLAIN)
+    p_ex.add_argument("ticker", help=messages.CLI_HELP_EXPLAIN_TICKER)
+    p_ex.set_defaults(func=cmd_explain)
     return parser
 
 

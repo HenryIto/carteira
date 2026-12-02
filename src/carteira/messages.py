@@ -251,3 +251,71 @@ REVIEW_USAGE = "Uso: review [approve <id> | reject <id> | set <id> <valor>]."
 REVIEW_APPROVED = "Indicador {id} aprovado."
 REVIEW_REJECTED = "Indicador {id} rejeitado."
 REVIEW_SET = "Indicador {id} corrigido para {value} e aprovado (valor extraído original: {original})."
+
+
+# --- Analysis (scores, alerts, analyze / explain) ----------------------------
+CLI_HELP_ANALYZE = "pontua os FIIs (ou um ativo) com as regras locais e mostra o ranking"
+CLI_HELP_ANALYZE_TICKER = "ticker de um único ativo (padrão: todos os FIIs)"
+CLI_HELP_EXPLAIN = "mostra cada critério, valor, nota, peso, fonte e alertas da última análise"
+CLI_HELP_EXPLAIN_TICKER = "ticker do ativo"
+ANALYSIS_CONFIG_ERROR = "Configuração do analista inválida: {detail}"
+ANALYZE_NONE = "Nenhum FII encontrado para analisar."
+ANALYZE_TITLE = "Ranking de FIIs (análise #{run}, {count} ativo(s))"
+ANALYZE_PLACEHOLDER = ("Aviso: pesos e limiares são provisórios e ainda não foram calibrados por backtest.")
+HDR_RANK = "#"
+HDR_SECTOR = "Setor"
+HDR_SCORE = "Nota"
+HDR_COVERAGE = "Cobertura"
+HDR_STATUS = "Situação"
+HDR_ALERTS = "Alertas"
+HDR_CRITERION = "Critério"
+HDR_SCORE_CRIT = "Nota"
+HDR_WEIGHT = "Peso"
+HDR_SOURCE = "Fonte"
+SCORE_STATUS_LABELS = {
+    "rated": "avaliado",
+    "not_rated": "sem nota (dados insuficientes)",
+    "no_criteria_set": "sem critérios para o setor",
+}
+EXPLAIN_NONE = "Nenhuma análise encontrada para {ticker}. Rode 'analyze {ticker}'."
+EXPLAIN_TITLE = "{ticker} - análise #{run} de {run_at} (critérios: {criteria_set}, config {config_hash})"
+EXPLAIN_TOTAL = "Nota: {score} | Cobertura: {coverage} | Situação: {status}"
+EXPLAIN_NO_SET = "O setor '{sector}' não tem conjunto de critérios na configuração do analista."
+EXPLAIN_ALERTS_TITLE = "Alertas:"
+EXPLAIN_NO_ALERTS = "Alertas: nenhum"
+EXPLAIN_NO_DATA = "sem dado válido"
+EXPLAIN_STALE = "desatualizado"
+EXPLAIN_SOURCE_DOC = "{document}, p. {page}"
+EXPLAIN_SOURCE_DOC_NO_PAGE = "{document}"
+NO_ALERTS_SHORT = "-"
+CRITERION_LABELS = {
+    **INDICATOR_LABELS,
+    "pvp": "P/VP (preço ÷ valor patrimonial)",
+    "dy_vs_cdi": "Dividend yield 12m ÷ CDI 12m",
+    "dividend_trend": "Tendência do dividendo (% ao mês)",
+}
+NOTE_INDICATOR = "{label} {value} (indicador #{id}, ref. {reference})"
+NOTE_PRICE = "preço {price} em {date} (fonte {source})"
+NOTE_PVP = "{price} ÷ {nav}"
+NOTE_TREND = "inclinação de {count} dividendos mensais ({first} a {last}); {reference}"
+NOTE_DY = ("dividendos {first} a {last} somam R$ {total}; {price}; DY 12m {dy}%; CDI 12m {cdi}%; "
+           "{reference}")
+ALERT_TEXTS = {
+    "dividend_falling": "dividendo em queda há {months} meses seguidos",
+    "vacancy_rising": "vacância financeira em alta há {months} meses seguidos",
+    "delinquency_high": "inadimplência de {value}% acima do limite de {limit}%",
+    "pvp_high": "P/VP de {value} acima do teto de {limit}",
+    "stale_data": "desatualizado: {items}",
+}
+ALERT_SHORT = {
+    "dividend_falling": "dividendo caindo",
+    "vacancy_rising": "vacância subindo",
+    "delinquency_high": "inadimplência alta",
+    "pvp_high": "P/VP alto",
+    "stale_data": "desatualizado",
+}
+
+
+def format_alert(code: str, params: dict) -> str:
+    fmt = {k: (format_decimal(v) if isinstance(v, float) else v) for k, v in params.items()}
+    return ALERT_TEXTS[code].format(**fmt)
