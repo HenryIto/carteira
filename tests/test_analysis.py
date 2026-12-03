@@ -246,6 +246,28 @@ def test_full_flow_scores_and_stores_history(conn):
     assert crit["dy_vs_cdi"]["input_value"] > 0                    # 9.6% / ~10.5% CDI
 
 
+def test_dy_dividends_fill_gaps_from_cvm_and_respect_pit(conn):
+    from carteira.analysis import inputs as inputs_mod
+
+    asset = conn.execute("SELECT id FROM assets WHERE ticker = 'FIIX11'").fetchone()["id"]
+    for month, cents in [("2025-01", 10), ("2025-02", 11), ("2025-03", 12)]:
+        conn.execute("INSERT INTO fii_monthly (asset_id, reference_date, dividend_per_share_cents, source, "
+                     "fetched_at, source_file, source_rows) VALUES (?, ?, ?, 'test', 't', 'f', 'r')",
+                     (asset, f"{month}-01", cents))
+
+    class FakePit:                                  # only months up to 2025-02 are public
+        def is_visible(self, kind, reference):
+            return kind == "fii_monthly" and reference <= "2025-02"
+
+    merged, added = inputs_mod._dy_dividends(conn, asset, {"2025-02": 0.5})
+    assert merged == pytest.approx({"2025-01": 0.10, "2025-02": 0.5, "2025-03": 0.12})
+    assert added == ["2025-01", "2025-03"]                 # the PDF value for 2025-02 wins
+
+    merged, added = inputs_mod._dy_dividends(conn, asset, {"2025-02": 0.5}, FakePit())
+    assert merged == pytest.approx({"2025-01": 0.10, "2025-02": 0.5})
+    assert added == ["2025-01"]
+
+
 def test_non_validated_indicators_never_used(conn):
     populate(conn)
     for status in ("pending", "needs_review", "rejected"):

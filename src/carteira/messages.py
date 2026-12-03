@@ -484,6 +484,8 @@ NOTE_PVP = "{price} ÷ {nav}"
 NOTE_TREND = "inclinação de {count} dividendos mensais ({first} a {last}); {reference}"
 NOTE_DY = ("dividendos {first} a {last} somam R$ {total}; {price}; DY 12m {dy}%; CDI 12m {cdi}%; "
            "{reference}")
+NOTE_DY_CVM = ("meses {months} pelo informe mensal da CVM (dividendo estimado: rendimento do mês × "
+               "valor patrimonial por cota)")
 ALERT_TEXTS = {
     "dividend_falling": "dividendo em queda há {months} meses seguidos",
     "vacancy_rising": "vacância financeira em alta há {months} meses seguidos",
