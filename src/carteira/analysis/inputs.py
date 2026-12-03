@@ -74,6 +74,23 @@ def cdi_observations(conn: sqlite3.Connection, today: date, pit=None) -> list[tu
     return [(r["date"], r["value"]) for r in rows]
 
 
+def _dy_dividends(conn: sqlite3.Connection, asset_id: int, dividends: dict[str, float],
+                  pit=None) -> tuple[dict[str, float], list[str]]:
+    """PDF dividends (BRL per month), completed with the CVM monthly estimate for the months the PDFs lack.
+
+    PDF months win over CVM. Returns the merged series and the months taken from CVM (empty if none)."""
+    merged, added = dict(dividends), []
+    rows = conn.execute("SELECT reference_date, dividend_per_share_cents FROM fii_monthly "
+                        "WHERE asset_id = ? AND dividend_per_share_cents IS NOT NULL", (asset_id,)).fetchall()
+    for row in rows:
+        month = row["reference_date"][:7]
+        if month in merged or (pit is not None and not pit.is_visible("fii_monthly", month)):
+            continue
+        merged[month] = row["dividend_per_share_cents"] / 100
+        added.append(month)
+    return merged, sorted(added)
+
+
 def _derive(conn, asset, settings, today, out: AssetInputs, latest: dict[str, sqlite3.Row],
             pit=None) -> None:
     price_until = "" if pit is None else " AND date <= ?"
@@ -124,15 +141,19 @@ def _derive(conn, asset, settings, today, out: AssetInputs, latest: dict[str, sq
         out.values["dy_vs_cdi"] = InputValue("dy_vs_cdi", None, stale=True)
         return
     cdi = derived.cdi_12m(obs, settings["cdi_min_observations"])
-    dy = derived.dy_12m(dividends, price["close_cents"], settings["dy_window_months"]) if price_ok else None
+    dy_series, cvm_months = _dy_dividends(conn, asset["id"], dividends, pit)
+    dy = derived.dy_12m(dy_series, price["close_cents"], settings["dy_window_months"]) if price_ok else None
     ratio = derived.dy_vs_cdi(dy, cdi)
     if ratio is not None:
-        window = derived.last_months(dividends, settings["dy_window_months"])
+        window = derived.last_months(dy_series, settings["dy_window_months"])
+        reference = div.note
+        if cvm_months:
+            reference = f"{reference}; {messages.NOTE_DY_CVM.format(months=', '.join(cvm_months))}"
         out.values["dy_vs_cdi"] = InputValue(
             "dy_vs_cdi", ratio, div.reference, div.indicator_id, div.source_page,
             messages.NOTE_DY.format(
                 first=min(window), last=max(window), total=messages.format_decimal(sum(window.values())),
                 price=price_note, dy=messages.format_decimal(dy * 100), cdi=messages.format_decimal(cdi * 100),
-                reference=div.note))
+                reference=reference))
     elif price_stale:
         out.values["dy_vs_cdi"] = InputValue("dy_vs_cdi", None, stale=True)

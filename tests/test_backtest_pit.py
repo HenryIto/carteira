@@ -129,6 +129,11 @@ def _truncate_by_hand(conn, day: date) -> None:
             lag = 100 if row["period_type"] == "DFP" else 60
             if date.fromisoformat(row["reference_date"]) + timedelta(days=lag) > day:
                 conn.execute("DELETE FROM company_statements WHERE rowid = ?", (row["rowid"],))
+        for row in conn.execute("SELECT rowid, reference_date FROM fii_monthly").fetchall():
+            ref = date.fromisoformat(row["reference_date"])
+            month_end = date(ref.year + (ref.month == 12), ref.month % 12 + 1, 1) - timedelta(days=1)
+            if month_end + timedelta(days=30) > day:
+                conn.execute("DELETE FROM fii_monthly WHERE rowid = ?", (row["rowid"],))
         for row in conn.execute("SELECT id, reference_month FROM indicators").fetchall():
             first_next = date(int(row["reference_month"][:4]) + (row["reference_month"][5:] == "12"),
                               int(row["reference_month"][5:]) % 12 + 1, 1)
