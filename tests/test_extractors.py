@@ -18,6 +18,26 @@ ZAGROS_MONTHS = {
     "2025-05": ("zagros_ggrc11_2025-05.txt",
                 {"dividend_per_share": (0.10, 4), "nav_per_share": (11.23, 4),
                  "property_count": (33, 3), "wale_years": (5.53, 4)}),
+    "2025-06": ("zagros_ggrc11_2025-06.txt",
+                {"dividend_per_share": (0.105, 4), "nav_per_share": (11.18, 4),
+                 "property_count": (33, 3), "wale_years": (5.89, 4)}),
+    "2025-07": ("zagros_ggrc11_2025-07.txt",
+                {"dividend_per_share": (0.10, 4), "nav_per_share": (11.05, 4),
+                 "property_count": (33, 3), "wale_years": (5.92, 4)}),
+    # 2026 layout: page 3 prints the value before the label.
+    "2026-07": ("zagros_ggrc11_2026-07.txt",
+                {"dividend_per_share": (0.10, 4), "nav_per_share": (11.09, 4),
+                 "property_count": (42, 3), "wale_years": (4.47, 3)}),
+    "2026-08": ("zagros_ggrc11_2026-08.txt",
+                {"dividend_per_share": (0.10, 4), "nav_per_share": (10.92, 4),
+                 "property_count": (42, 3), "wale_years": (4.47, 3)}),
+    # 2026-09: the NAV label is footnoted to an earlier base date (31/08/2026), so it is not taken.
+    "2026-09": ("zagros_ggrc11_2026-09.txt",
+                {"dividend_per_share": (0.10, 4), "nav_per_share": (None, None),
+                 "property_count": (42, 3), "wale_years": (4.47, 3)}),
+    "2026-10": ("zagros_ggrc11_2026-10.txt",
+                {"dividend_per_share": (0.10, 4), "nav_per_share": (11.33, 4),
+                 "property_count": (42, 3), "wale_years": (4.47, 3)}),
 }
 NOT_PUBLISHED = {"vacancy_financial", "vacancy_physical", "delinquency", "leverage"}
 
@@ -33,10 +53,31 @@ def test_zagros_values_pages_and_snippets(month):
     assert set(results) == set(FII_INDICATORS)
     for name, (value, page) in expected.items():
         r = results[name]
+        assert str(r.unit) == FII_INDICATORS[name]
+        if value is None:
+            assert (r.value, r.source_page, r.source_snippet) == (None, None, None)
+            continue
         assert r.value == pytest.approx(value)
         assert r.source_page == page
-        assert r.source_snippet and str(r.unit) == FII_INDICATORS[name]
-    assert results["dividend_per_share"].source_snippet == "DIVIDENDO MAI/25 R$ 0,10"
+        assert r.source_snippet
+    assert results["dividend_per_share"].source_snippet.startswith("DIVIDENDO ")
+    if month == "2025-05":
+        assert results["dividend_per_share"].source_snippet == "DIVIDENDO MAI/25 R$ 0,10"
+
+
+def test_footnote_number_is_not_read_as_wault():
+    """'Cabreúva. 2WAULT é a média...' (footnote) must not give 2 years."""
+    pdf = PdfPages({3: "terreno de Cabreúva. 2WAULT é a média ponderada dos vencimentos.\n"
+                       "DIVIDENDO OUT/26\nR$ 0,10"})
+    results = {r.name: r for r in ZagrosExtractor().extract(pdf)}
+    assert results["wale_years"].value is None
+
+
+def test_area_line_is_not_read_as_property_count():
+    """2025 text '+605 mil m2 / ativos imobiliários' must not give 2 properties via the 2026 rule."""
+    pdf = PdfPages({3: "+605 mil m2\nATIVOS IMOBILIÁRIOS\nDIVIDENDO OUT/26\nR$ 0,10"})
+    results = {r.name: r for r in ZagrosExtractor().extract(pdf)}
+    assert results["property_count"].value is None
 
 
 @pytest.mark.parametrize("month", ZAGROS_MONTHS)

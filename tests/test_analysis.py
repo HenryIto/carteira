@@ -268,6 +268,40 @@ def test_dy_dividends_fill_gaps_from_cvm_and_respect_pit(conn):
     assert added == ["2025-01"]
 
 
+def add_cvm_month(conn, month, worth_cents, liabilities_cents, ticker="FIIX11"):
+    asset = conn.execute("SELECT id FROM assets WHERE ticker = ?", (ticker,)).fetchone()["id"]
+    conn.execute("INSERT INTO fii_monthly (asset_id, reference_date, net_worth_cents, liabilities_cents, source, "
+                 "fetched_at, source_file, source_rows) VALUES (?, ?, ?, ?, 'test', 't', 'inf.zip', 'ap#1')",
+                 (asset, f"{month}-01", worth_cents, liabilities_cents))
+
+
+def test_leverage_from_cvm_when_pdf_has_none(conn):
+    asset = conn.execute("SELECT * FROM assets WHERE ticker = 'FIIX11'").fetchone()
+    add_indicator(conn, "leverage", None, "2025-06")           # report published no number
+    add_cvm_month(conn, "2025-05", 100_000, 5_000)
+    add_cvm_month(conn, "2025-06", 100_000, 10_000)
+    settings = load_analyst("fii").settings
+    lev = build_inputs(conn, asset, settings, TODAY).values["leverage"]
+    assert lev.value == pytest.approx(10.0) and lev.reference == "2025-06" and not lev.stale
+    assert "passivo" in lev.note and "inf.zip" in lev.note
+
+
+def test_pdf_leverage_wins_over_cvm(conn):
+    asset = conn.execute("SELECT * FROM assets WHERE ticker = 'FIIX11'").fetchone()
+    add_indicator(conn, "leverage", 4.0, "2025-06")
+    add_cvm_month(conn, "2025-06", 100_000, 10_000)
+    lev = build_inputs(conn, asset, load_analyst("fii").settings, TODAY).values["leverage"]
+    assert lev.value == pytest.approx(4.0)
+
+
+def test_stale_cvm_leverage_is_missing(conn):
+    asset = conn.execute("SELECT * FROM assets WHERE ticker = 'FIIX11'").fetchone()
+    add_cvm_month(conn, "2024-01", 100_000, 10_000)
+    out = build_inputs(conn, asset, load_analyst("fii").settings, TODAY)
+    assert out.values["leverage"].value is None and out.values["leverage"].stale
+    assert ("leverage", "2024-01") in out.stale
+
+
 def test_non_validated_indicators_never_used(conn):
     populate(conn)
     for status in ("pending", "needs_review", "rejected"):
