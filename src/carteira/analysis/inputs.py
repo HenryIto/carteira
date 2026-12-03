@@ -58,8 +58,37 @@ def build_inputs(conn: sqlite3.Connection, asset: sqlite3.Row, settings: dict,
         if stale:
             out.stale.append((name, row["reference_month"]))
 
+    current = out.values.get("leverage")
+    if current is None or (current.value is None and not current.stale):
+        _cvm_leverage(conn, asset["id"], today, max_age, out, pit)
+
     _derive(conn, asset, settings, today, out, latest, pit)
     return out
+
+
+def _cvm_leverage(conn: sqlite3.Connection, asset_id: int, today: date, max_age: int,
+                  out: AssetInputs, pit=None) -> None:
+    """Leverage (% of net worth) from the latest CVM monthly report, when the PDFs do not publish it.
+
+    Same formula as the universe ranking: total liabilities / net worth x 100."""
+    sql = ("SELECT reference_date, net_worth_cents, liabilities_cents, source_file, source_rows FROM fii_monthly "
+           "WHERE asset_id = ? AND net_worth_cents > 0 AND liabilities_cents IS NOT NULL")
+    params: tuple = (asset_id,)
+    if pit is not None:
+        sql += " AND substr(reference_date, 1, 7) <= ?"
+        params += (pit.fii_month_until,)
+    row = conn.execute(sql + " ORDER BY reference_date DESC LIMIT 1", params).fetchone()
+    if row is None:
+        return
+    month = row["reference_date"][:7]
+    stale = _is_stale(month, today, max_age)
+    note = messages.RANK_NOTE_LEVERAGE.format(
+        liabilities=messages.format_brl(row["liabilities_cents"]), worth=messages.format_brl(row["net_worth_cents"]),
+        month=month, source=messages.RANK_NOTE_SOURCE.format(file=row["source_file"], rows=row["source_rows"]))
+    value = None if stale else row["liabilities_cents"] / row["net_worth_cents"] * 100
+    out.values["leverage"] = InputValue("leverage", value, month, note=note, stale=stale)
+    if stale:
+        out.stale.append(("leverage", month))
 
 
 def cdi_observations(conn: sqlite3.Connection, today: date, pit=None) -> list[tuple[str, float]]:
